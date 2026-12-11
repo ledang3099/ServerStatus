@@ -1,0 +1,14 @@
+# a14-n09 hostname=node-09
+$ wget -qO- "http://probe.a14.test:8080/i?gid=batch&pass=******&alias=$(hostname)" | bash
+[info] 系统: Debian GNU/Linux 13 (trixie)
+[info] CPU 架构: x86_64
+[info] 安装依赖: ca-certificates
+[info] 下载 Client: http://probe.a14.test:8080/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: 6041a101c949698a512e3ae2a6e24120
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: grpc://probe.a14.test:9394
+[exit code: 0]
+# 用时 140 秒

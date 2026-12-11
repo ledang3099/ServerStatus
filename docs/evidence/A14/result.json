@@ -1,0 +1,136 @@
+{
+ "id": "A14",
+ "status": "通过",
+ "details": [
+  "✔ 首次上报后后台同时列出 30 个在线动态节点（共 30 个，期望 30）",
+  "✔ 节点标识与各实例 .server_status_sys_id 一一对应，无重复",
+  "✔ 两台 dup-host 获得不同标识 67ba7753… / f516ac60…",
+  "✔ a14-n03 重跑同一命令：身份保持 7c227ec3f00917691eca8d12cf720622",
+  "✔ a14-n05 重启实例后 stat_client 自动启动，身份不变",
+  "✔ 重跑、重启后节点总数仍为 30",
+  "✔ 停服超过阈值后仅 a14-n09 离线（离线列表 ['6041a101c949698a512e3ae2a6e24120']）",
+  "✔ 其余 29 台持续更新（latest_ts 距最新 ≤5 秒）"
+ ],
+ "instances": {
+  "a14-n01": {
+   "hostname": "node-01",
+   "id": "5d0d14e3ec2c5a71bec250405c78c204"
+  },
+  "a14-n02": {
+   "hostname": "node-02",
+   "id": "06125e7cf4441c86951b4420f941454a"
+  },
+  "a14-n03": {
+   "hostname": "node-03",
+   "id": "7c227ec3f00917691eca8d12cf720622"
+  },
+  "a14-n04": {
+   "hostname": "node-04",
+   "id": "84582a0ef868d7ce2955cf3717da5468"
+  },
+  "a14-n05": {
+   "hostname": "node-05",
+   "id": "cb13feac536ff0be11d856fee5ef4936"
+  },
+  "a14-n06": {
+   "hostname": "node-06",
+   "id": "980292adc87c2599cffe30550fa91c4c"
+  },
+  "a14-n07": {
+   "hostname": "dup-host",
+   "id": "67ba7753d39e0715b10fdae125135f47"
+  },
+  "a14-n08": {
+   "hostname": "dup-host",
+   "id": "f516ac60b2e69cb7404463e2a293094d"
+  },
+  "a14-n09": {
+   "hostname": "node-09",
+   "id": "6041a101c949698a512e3ae2a6e24120"
+  },
+  "a14-n10": {
+   "hostname": "node-10",
+   "id": "b3498d9b6ce964b542bf7e7b4e115399"
+  },
+  "a14-n11": {
+   "hostname": "node-11",
+   "id": "5c2571f20aecbc450b7aec49afc0c91a"
+  },
+  "a14-n12": {
+   "hostname": "node-12",
+   "id": "fe2e1528c408768ef2cdccbdf62bba94"
+  },
+  "a14-n13": {
+   "hostname": "node-13",
+   "id": "b66b7ea66990500f1889f46c3ba398a2"
+  },
+  "a14-n14": {
+   "hostname": "node-14",
+   "id": "34f25abe8603ce26f4111b7ff0190d4f"
+  },
+  "a14-n15": {
+   "hostname": "node-15",
+   "id": "725520c35166773fd78caf12e30d0fc5"
+  },
+  "a14-n16": {
+   "hostname": "node-16",
+   "id": "6a433220fda8c566d55c3ef70e6ce534"
+  },
+  "a14-n17": {
+   "hostname": "node-17",
+   "id": "501b2b8417712aa8ce4253e69b5cbcc9"
+  },
+  "a14-n18": {
+   "hostname": "node-18",
+   "id": "8eec2f404dbd48e6842e088b74b11e20"
+  },
+  "a14-n19": {
+   "hostname": "node-19",
+   "id": "fdc96111de7aa6eb68b64ba971368d2a"
+  },
+  "a14-n20": {
+   "hostname": "node-20",
+   "id": "56c4d42e9abd9736e51b005c499b4001"
+  },
+  "a14-n21": {
+   "hostname": "node-21",
+   "id": "72b5acb4d2ff0aa419ca59389778499a"
+  },
+  "a14-n22": {
+   "hostname": "node-22",
+   "id": "b2835994b3e18f8aa57728568875dc07"
+  },
+  "a14-n23": {
+   "hostname": "node-23",
+   "id": "730f20e06f0d4271b1ab6ed7be1ca71b"
+  },
+  "a14-n24": {
+   "hostname": "node-24",
+   "id": "b501cda244f36b59353be67cd8d39e9c"
+  },
+  "a14-n25": {
+   "hostname": "node-25",
+   "id": "3d1542443e50e59ec116292b6b016ec8"
+  },
+  "a14-n26": {
+   "hostname": "node-26",
+   "id": "83182f277f520851f4f0f7cfb6b17122"
+  },
+  "a14-n27": {
+   "hostname": "node-27",
+   "id": "7e41ad50eb126758b6b9b1fc0b81b014"
+  },
+  "a14-n28": {
+   "hostname": "node-28",
+   "id": "da23ed099d3fca4b0f388ddff1dc3070"
+  },
+  "a14-n29": {
+   "hostname": "node-29",
+   "id": "774e304c2a3912d412fb7528a08f4f99"
+  },
+  "a14-n30": {
+   "hostname": "node-30",
+   "id": "bf69a95d8d195d00b2a686f06e591bcb"
+  }
+ }
+}

@@ -1,0 +1,38 @@
+## dist/stat_client-aarch64-unknown-linux-musl.tar.gz
+-rwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+## dist/stat_client-x86_64-unknown-linux-musl.tar.gz
+-rwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+## dist/stat_server-aarch64-unknown-linux-musl.tar.gz
+drwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+drwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rwxr-xr-x root Jan
+-rw-r--r-- root Jan
+## dist/stat_server-x86_64-unknown-linux-musl.tar.gz
+drwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+drwxr-xr-x root Jan
+-rw-r--r-- root Jan
+-rw-r--r-- root Jan
+-rwxr-xr-x root Jan
+-rw-r--r-- root Jan
+
+## SHA256SUMS
+ee7f348e730194e44d4d7938cb6518c48b93a3099ab4a398bcb9e19cf4cb6bfc  stat_client-aarch64-unknown-linux-musl.tar.gz
+19cdf97080999e832a548703ddc96c2f2b60922f9e547d3ee2a3506a9551e557  stat_client-x86_64-unknown-linux-musl.tar.gz
+13637cf3e4b98e43d5c41c776cc647aae14e4e313dd60abb06d6991e2b02c9d9  stat_server-aarch64-unknown-linux-musl.tar.gz
+63a5b793591b99fb0b3c6813d253c6eefcb588892cf7a607615f197386128641  stat_server-x86_64-unknown-linux-musl.tar.gz

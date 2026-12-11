@@ -7,7 +7,7 @@ Copyright 2021-present zdz, licensed under the Apache License, Version 2.0 (see 
 
 Modifications (admin backend, configuration write-back, node management, installer, theme
 integration, client identity generation and removal of the Python clients) are described in
-CHANGES.md; modified source files carry a "Modified in this fork" note at the top.
+CHANGES.md; modified files carry a "Modified in this fork" note at the top or at the change.
 
 The bundled "hotaru" status page theme is derived from hotaru_theme_for_RustVersion
 (https://github.com/HinataKato/hotaru_theme_for_RustVersion), MIT License,
