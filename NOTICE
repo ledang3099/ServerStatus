@@ -1,0 +1,15 @@
+ServerStatus
+============
+
+This product is a modified version of ServerStatus-Rust
+(https://github.com/zdz/ServerStatus-Rust, commit 255ff339d704b943fd109c9da5d7942cdbf9e908),
+Copyright 2021-present zdz, licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modifications (admin backend, configuration write-back, node management, installer, theme
+integration, client identity generation and removal of the Python clients) are described in
+CHANGES.md; modified source files carry a "Modified in this fork" note at the top.
+
+The bundled "hotaru" status page theme is derived from hotaru_theme_for_RustVersion
+(https://github.com/HinataKato/hotaru_theme_for_RustVersion), MIT License,
+Copyright (c) 2020 神楽坂みずき. Its licence text is in web/themes/hotaru/LICENSE.txt and
+THIRD_PARTY_NOTICES.md.

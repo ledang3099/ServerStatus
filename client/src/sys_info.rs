@@ -311,10 +311,20 @@ pub fn gen_sys_id(sys_info: &SysInfo) -> String {
     let mut sys = System::new();
     let bt = System::boot_time();
 
+    // Modified in this fork: machine-id and a random nonce are mixed in, so clones of one image
+    // booted in the same second with the same hostname still get distinct ids. The id is
+    // generated once and then reused from SYS_ID_FILE, as in the baseline.
+    let machine_id = fs::read_to_string("/etc/machine-id")
+        .or_else(|_| fs::read_to_string("/var/lib/dbus/machine-id"))
+        .unwrap_or_default();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
     let sys_id = format!(
         "{:x}",
         md5::compute(format!(
-            "{}/{}/{}/{}/{}/{}/{}/{}",
+            "{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}",
             sys_info.host_name,
             sys_info.os_name,
             sys_info.os_arch,
@@ -323,6 +333,10 @@ pub fn gen_sys_id(sys_info: &SysInfo) -> String {
             sys_info.kernel_version,
             sys_info.cpu_brand,
             bt,
+            machine_id.trim(),
+            nanos,
+            std::process::id(),
+            fastrand::u64(..),
         ))
     );
 

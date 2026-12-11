@@ -1,6 +1,6 @@
 {
-  "short_name": "SSR",
-  "name": "Server Status Rust",
+  "short_name": "Status",
+  "name": "Server Status",
   "icons": [
     {
       "src": "favicon.ico",

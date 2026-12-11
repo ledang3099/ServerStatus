@@ -1,0 +1,9 @@
+# Debian 13 with systemd as PID 1, used to exercise the one-line installer in tests.
+# Deliberately minimal: no curl, no ca-certificates (the installer must cope).
+FROM debian:trixie
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd systemd-sysv wget dbus procps iproute2 >/dev/null \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -f /etc/machine-id && touch /etc/machine-id \
+ && systemctl mask getty@tty1.service console-getty.service systemd-firstboot.service >/dev/null 2>&1 || true
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

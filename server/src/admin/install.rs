@@ -109,6 +109,11 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+/// Escape for a systemd unit line: `$` and `%` are expanded by systemd, `\` starts an escape.
+fn systemd_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('%', "%%").replace('$', "$$")
+}
+
 /// `GET /i` — render the install script (baseline parameters and option mapping).
 #[allow(clippy::too_many_lines)]
 pub async fn init_client(uri: Uri, headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
@@ -224,7 +229,15 @@ pub async fn init_client(uri: Uri, headers: HeaderMap, Query(params): Query<Hash
             server_url => server_url, workspace => workspace,
             client_opts => client_opts,
             panel_url => addrs.panel_url,
-            check_query => check_query,
+            // shell-quoted / unit-escaped forms used by the script
+            workspace_q => shell_quote(&workspace),
+            panel_url_q => shell_quote(&addrs.panel_url),
+            server_url_q => shell_quote(&server_url),
+            check_query_q => shell_quote(&check_query),
+            node_kind_q => if gid.is_empty() { "static" } else { "group" },
+            uid_q => shell_quote(uid),
+            workspace_unit => systemd_escape(&workspace),
+            client_opts_unit => systemd_escape(&client_opts),
             pkg_version => env!("CARGO_PKG_VERSION"),
         ),
         false,

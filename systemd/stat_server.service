@@ -1,5 +1,5 @@
 [Unit]
-Description=ServerStatus-Rust Server
+Description=ServerStatus Server
 After=network.target
 
 [Service]
@@ -10,6 +10,7 @@ WorkingDirectory=/opt/ServerStatus
 ExecStart=/opt/ServerStatus/stat_server -c /opt/ServerStatus/config.toml
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

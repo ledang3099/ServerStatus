@@ -1,0 +1,6 @@
+/* Added in this fork: group headings and status indicator for the default theme. */
+.ssr-group-row td.ssr-group-cell { text-align: left; padding: 6px 12px; font-weight: 600; background: #e2e8f0; color: #334155; }
+.dark .ssr-group-row td.ssr-group-cell { background: #475569; color: #e2e8f0; }
+.ssr-status { display: block; position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; padding: 8px 14px; border-radius: 6px; background: #334155; color: #f8fafc; font-size: 13px; z-index: 50; }
+.ssr-status.down { background: #b91c1c; }
+.ssr-status.empty { background: #475569; }
