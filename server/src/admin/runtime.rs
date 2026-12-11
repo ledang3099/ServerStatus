@@ -37,29 +37,38 @@ pub fn notifiers() -> Notifiers {
 
 pub fn build_notifiers(cfg: &'static Config) -> Vec<Box<dyn Notifier + Send>> {
     let mut v: Vec<Box<dyn Notifier + Send>> = Vec::new();
-    // A notifier whose constructor fails (e.g. reqwest finds no CA certificates on the host)
-    // is skipped with an error instead of taking the request handler, or the whole server
-    // at startup, down with it.
-    fn add(v: &mut Vec<Box<dyn Notifier + Send>>, kind: &str, f: impl FnOnce() -> Box<dyn Notifier + Send>) {
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-            Ok(n) => v.push(n),
-            Err(_) => error!("notifier `{kind}` could not be initialised and is disabled (check CA certificates / settings)"),
+    // The HTTP notifiers call `reqwest::Client::new()`, which panics when the host has no CA
+    // certificates; release builds use panic = "abort", so that would kill the server. Probe
+    // with the fallible builder first and skip those notifiers with an error instead.
+    let needs_http = cfg.tgbot.enabled || cfg.wechat.enabled || cfg.webhook.enabled;
+    let http_ok = !needs_http || match reqwest::Client::builder().build() {
+        Ok(_) => true,
+        Err(e) => {
+            error!("HTTP notifiers disabled: cannot create an HTTPS client ({e}); install ca-certificates");
+            false
+        }
+    };
+    fn add(v: &mut Vec<Box<dyn Notifier + Send>>, kind: &str, ok: bool, f: impl FnOnce() -> Box<dyn Notifier + Send>) {
+        if ok {
+            v.push(f());
+        } else {
+            error!("notifier `{kind}` is enabled in config.toml but disabled at runtime (see above)");
         }
     }
     if cfg.tgbot.enabled {
-        add(&mut v, "tgbot", || Box::new(notifier::tgbot::TGBot::new(&cfg.tgbot)));
+        add(&mut v, "tgbot", http_ok, || Box::new(notifier::tgbot::TGBot::new(&cfg.tgbot)));
     }
     if cfg.wechat.enabled {
-        add(&mut v, "wechat", || Box::new(notifier::wechat::WeChat::new(&cfg.wechat)));
+        add(&mut v, "wechat", http_ok, || Box::new(notifier::wechat::WeChat::new(&cfg.wechat)));
     }
     if cfg.email.enabled {
-        add(&mut v, "email", || Box::new(notifier::email::Email::new(&cfg.email)));
+        add(&mut v, "email", true, || Box::new(notifier::email::Email::new(&cfg.email)));
     }
     if cfg.log.enabled {
-        add(&mut v, "log", || Box::new(notifier::log::Log::new(&cfg.log)));
+        add(&mut v, "log", true, || Box::new(notifier::log::Log::new(&cfg.log)));
     }
     if cfg.webhook.enabled {
-        add(&mut v, "webhook", || Box::new(notifier::webhook::Webhook::new(&cfg.webhook)));
+        add(&mut v, "webhook", http_ok, || Box::new(notifier::webhook::Webhook::new(&cfg.webhook)));
     }
     v
 }

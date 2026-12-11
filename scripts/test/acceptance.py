@@ -32,7 +32,7 @@ NET = "ssr-net"
 PORT = 18090
 BASE = f"http://localhost:{PORT}"
 SRV = "acc-srv"
-NEW_SERVER = "/src/target/debug/stat_server"
+NEW_SERVER = "/src/target/aarch64-unknown-linux-musl/release/stat_server"  # the binary shipped in dist/
 NEW_CLIENT = "/t/aarch64-unknown-linux-musl/release/stat_client"
 OLD_SERVER = "/b/release/stat_server"
 OLD_CLIENT = "/b/release/stat_client"
@@ -375,6 +375,10 @@ def a04(d):
     ]
     s, r = a.req("POST", "/admin/api/config", {"version": ver, "set": set_ops, "arrays": arrays})
     ok &= chk(c, s == 200 and r.get("changed"), f"一次提交全部修改 -> {s}")
+    alive = Http().req("GET", "/json/stats.json", raw=True)[0] == 200
+    srvlog = subprocess.run(["docker", "logs", SRV], capture_output=True, text=True)
+    ok &= chk(c, alive and "HTTP notifiers disabled" in srvlog.stdout + srvlog.stderr,
+              "启用 Webhook 时服务端缺少 CA 证书：通知被停用并记录错误，服务端继续运行")
     pend = {p["field"] for p in (r.get("restart_pending") or [])} if isinstance(r, dict) else set()
     ok &= chk(c, {"http_addr", "grpc_addr", "tls_dir"} <= pend, f"需重启字段被标注为“已保存、重启后生效”: {sorted(pend)}")
     t = read_toml(d)
@@ -775,12 +779,12 @@ def main():
         version = sh("docker", "logs", SRV, check=False)
         srv_log = subprocess.run(["docker", "logs", SRV], capture_output=True, text=True).stderr
         with open(os.path.join(EVID, "server.log"), "w") as f:
-            f.write(scrub(version + srv_log))
+            f.write(scrub(version + "\n" + srv_log))
         if not os.environ.get("KEEP"):
             docker_rm(SRV)
         out = {
             "time": time.strftime("%Y-%m-%d %H:%M:%S %z"),
-            "server_version": next((l for l in (version + srv_log).splitlines() if "stat_server v" in l), ""),
+            "server_version": next((l for l in (version + "\n" + srv_log).splitlines() if "stat_server v" in l), "").replace("✨", "").strip(),
             "results": RESULTS,
         }
         with open(os.path.join(EVID, "result.json"), "w") as f:
