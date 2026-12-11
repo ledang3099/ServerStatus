@@ -1,0 +1,208 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # --- macOS 编译 ---
+  macos:
+    runs-on: macos-latest
+    name: macos (${{ matrix.platform.target }})
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: true
+      matrix:
+        platform:
+          - target: "aarch64-apple-darwin"
+          - target: "x86_64-apple-darwin"
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Protoc
+        run: brew install protobuf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform.target }}
+
+      - name: Build release
+        run: cargo build --release --locked --target ${{ matrix.platform.target }}
+
+      - name: Strip & UPX
+        continue-on-error: true
+        run: |
+          strip target/${{ matrix.platform.target }}/release/stat_server
+          strip target/${{ matrix.platform.target }}/release/stat_client
+        shell: bash
+
+      - name: Zip Release
+        uses: TheDoctor0/zip-release@0.7.6
+        with:
+          type: zip
+          filename: ServerStatus-${{ matrix.platform.target }}.zip
+          directory: ./
+          path: |
+            target/${{ matrix.platform.target }}/release/stat_server
+            target/${{ matrix.platform.target }}/release/stat_client
+            config.toml
+
+      - name: Upload binaries to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ServerStatus-${{ matrix.platform.target }}.zip
+          generate_release_notes: true
+          draft: false
+
+  # --- Linux Musl 编译 ---
+  linux:
+    runs-on: ubuntu-latest
+    name: linux (${{ matrix.platform.target }})
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: true
+      matrix:
+        platform:
+          - target: "x86_64-unknown-linux-musl"
+          - target: "aarch64-unknown-linux-musl"
+    container:
+      image: docker://ghcr.io/rust-cross/rust-musl-cross:${{ matrix.platform.target }}
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Protoc & Utils
+        run: |
+          apt-get update -y -qq
+          apt-get install -y -qq protobuf-compiler zip git llvm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform.target }}
+
+      - name: Build release
+        run: cargo build --release --locked --target ${{ matrix.platform.target }}
+
+      - name: Strip & UPX
+        continue-on-error: true
+        uses: svenstaro/upx-action@v2
+        with:
+          files: |
+            target/${{ matrix.platform.target }}/release/stat_server
+            target/${{ matrix.platform.target }}/release/stat_client
+          args: --best --lzma
+
+      - name: Zip Release
+        uses: TheDoctor0/zip-release@0.7.6
+        with:
+          type: zip
+          filename: ServerStatus-${{ matrix.platform.target }}.zip
+          directory: ./
+          path: |
+            target/${{ matrix.platform.target }}/release/stat_server
+            target/${{ matrix.platform.target }}/release/stat_client
+            config.toml
+
+      - name: Upload binaries to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ServerStatus-${{ matrix.platform.target }}.zip
+          generate_release_notes: true
+          draft: false
+
+  # --- Windows & Android 编译 ---
+  windows-or-linux-others:
+    name: Cross build for ${{ matrix.platform.target }}
+    runs-on: ${{ matrix.platform.os }}
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        platform:
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+            suffix: ""
+            use-cross: true
+          - os: ubuntu-latest
+            target: armv7-unknown-linux-musleabihf
+            suffix: ""
+            use-cross: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            suffix: .exe
+            use-cross: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Protoc
+        run: |
+          if [ "${{ matrix.platform.os }}" = "windows-latest" ]; then
+            choco install protoc --no-progress
+          else
+            sudo apt-get update && sudo apt-get install -y protobuf-compiler
+          fi
+        shell: bash
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform.target }}
+
+      - name: Install Cross
+        if: matrix.platform.use-cross
+        run: cargo install cross --git https://github.com/cross-rs/cross
+
+      - name: Build release
+        run: |
+          if [ "${{ matrix.platform.use-cross }}" = "true" ]; then
+            cross build --locked --release --target=${{ matrix.platform.target }}
+          else
+            cargo build --locked --release --target=${{ matrix.platform.target }}
+          fi
+        shell: bash
+
+      - name: Strip & UPX
+        continue-on-error: true
+        uses: svenstaro/upx-action@v2
+        with:
+          files: |
+            target/${{ matrix.platform.target }}/release/stat_server${{matrix.platform.suffix}}
+            target/${{ matrix.platform.target }}/release/stat_client${{matrix.platform.suffix}}
+          args: --best --lzma
+
+      # 修复：显式拷贝文件到统一目录，避免 Windows 打包找不到路径
+      - name: Prepare Assets
+        run: |
+          mkdir -p ./assets/
+          cp target/${{ matrix.platform.target }}/release/stat_server${{matrix.platform.suffix}} ./assets/
+          cp target/${{ matrix.platform.target }}/release/stat_client${{matrix.platform.suffix}} ./assets/
+          cp config.toml ./assets/
+        shell: bash
+
+      - name: Zip Release
+        uses: TheDoctor0/zip-release@0.7.6
+        with:
+          type: zip
+          filename: ServerStatus-${{ matrix.platform.target }}.zip
+          directory: ./assets/
+          path: .
+
+      - name: Upload binaries to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ./assets/ServerStatus-${{ matrix.platform.target }}.zip
+          generate_release_notes: true
+          draft: false

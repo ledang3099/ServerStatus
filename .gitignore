@@ -1,0 +1,8 @@
+/_baseline/
+/_themes/
+/target/
+/dist/
+/.work/
+node_modules/
+stats.json
+.server_status_sys_id
