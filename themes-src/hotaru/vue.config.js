@@ -2,6 +2,8 @@ const resolve = d => require('path').resolve(__dirname, d);
 
 module.exports = {
   publicPath: './',
+  // Modified in this fork: no source maps in the distributed build
+  productionSourceMap: false,
   pages: {
     index: {
       entry: 'src/main.ts',

@@ -7,6 +7,9 @@ WORKSPACE={{ workspace_q }}
 PANEL_URL={{ panel_url_q }}
 REPORT_URL={{ server_url_q }}
 CHECK_QUERY={{ check_query_q }}
+# server clock when this script was generated; with $SECONDS it dates the service restart
+SERVER_T0={{ server_now }}
+RESTARTED_AT=0
 NODE_KIND={{ node_kind_q }}
 NODE_UID={{ uid_q }}
 NEED_VNSTAT={{ vnstat }}
@@ -124,7 +127,6 @@ User=root
 Group=root
 WorkingDirectory={{ workspace_unit }}
 ExecStart={{ workspace_unit }}/stat_client {{ client_opts_unit }}
-ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
 
@@ -135,6 +137,8 @@ UNIT
     systemctl daemon-reload
     systemctl enable "${SERVICE}" >/dev/null 2>&1 || err "systemctl enable 失败"
     systemctl restart "${SERVICE}" || err "启动 ${SERVICE} 失败，查看: journalctl -u ${SERVICE} -n 50"
+    # only reports received after this point count as confirmation (+2 s covers clock rounding)
+    RESTARTED_AT=$((SERVER_T0 + SECONDS + 2))
     say "已启用开机自启并启动 ${SERVICE}"
 }
 
@@ -210,8 +214,8 @@ verify() {
 
     local resp=""
     for i in $(seq 1 15); do
-        resp="$(fetch_stdout "${PANEL_URL}/i/check?${CHECK_QUERY}&id=${node_id}" 2>/dev/null)"
-        if echo "$resp" | grep -q '"seen":true'; then
+        resp="$(fetch_stdout "${PANEL_URL}/i/check?${CHECK_QUERY}&id=${node_id}&since=${RESTARTED_AT}" 2>/dev/null)"
+        if echo "$resp" | grep -q '"fresh":true'; then
             say "服务端已接收本机上报 ✔  节点已出现在后台「节点管理」"
             say "上报地址: ${REPORT_URL}"
             return 0

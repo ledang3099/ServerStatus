@@ -1,0 +1,58 @@
+## 1) 重跑同一条命令（身份应保持不变）
+
+$ curl -fsSL "http://10.0.2.2:18100/i?gid=g1&pass=******&alias=$(hostname)" | bash
+[info] 系统: Debian GNU/Linux 13 (trixie)
+[info] CPU 架构: x86_64
+[info] 下载 Client: http://10.0.2.2:18100/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] 停止已运行的 stat_client
+[info] 保留已有节点身份 /opt/ServerStatus/.server_status_sys_id
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: 4295428aa49e55f2fc751ad3d4b607bc
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: grpc://10.0.2.2:19400
+[exit code: 0]
+
+## 2) 上报地址不可达：后台把上报端口改为 19999（服务端未监听）后重跑
+后台「对外地址」保存为 grpc://10.0.2.2:19999 -> HTTP 200
+
+$ curl -fsSL "http://10.0.2.2:18100/i?gid=g1&pass=******&alias=$(hostname)" | bash
+[info] 系统: Debian GNU/Linux 13 (trixie)
+[info] CPU 架构: x86_64
+[info] 下载 Client: http://10.0.2.2:18100/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] 停止已运行的 stat_client
+[info] 保留已有节点身份 /opt/ServerStatus/.server_status_sys_id
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: 4295428aa49e55f2fc751ad3d4b607bc
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: grpc://10.0.2.2:19999
+[exit code: 0]
+
+## 3) 恢复正确地址后重跑
+后台「对外地址」保存为 grpc://10.0.2.2:19400 -> HTTP 200
+
+$ curl -fsSL "http://10.0.2.2:18100/i?gid=g1&pass=******&alias=$(hostname)" | bash
+[info] 系统: Debian GNU/Linux 13 (trixie)
+[info] CPU 架构: x86_64
+[info] 下载 Client: http://10.0.2.2:18100/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] 保留已有节点身份 /opt/ServerStatus/.server_status_sys_id
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: 4295428aa49e55f2fc751ad3d4b607bc
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: grpc://10.0.2.2:19400
+[exit code: 0]
+
+## 4) 错误组口令
+
+$ curl -fsSL "http://10.0.2.2:18100/i?gid=g1&pass=WRONG&alias=$(hostname)" | bash
+curl: (22) The requested URL returned error: 401
+[exit code: 0]
+
+## 5) 错误口令后原服务不受影响
+active
+4295428aa49e55f2fc751ad3d4b607bc

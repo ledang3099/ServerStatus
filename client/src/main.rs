@@ -309,7 +309,13 @@ fn http_report(args: &Args, stat_base: &mut StatRequest) -> Result<()> {
                 .await
             {
                 Ok(resp) => {
-                    info!("report resp => {resp:?}");
+                    // Modified in this fork: a rejected report (401 wrong password, 404 wrong
+                    // path, ...) is logged at error level so it shows up in journalctl.
+                    if resp.status().is_success() {
+                        info!("report resp => {resp:?}");
+                    } else {
+                        error!("report rejected => HTTP {} from {}", resp.status(), resp.url());
+                    }
                 }
                 Err(err) => {
                     error!("report error => {err:?}");

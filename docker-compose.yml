@@ -1,15 +1,14 @@
-version: "3"
-
+# Modified in this fork (see CHANGES.md).
 services:
   stat_server:
-    image: idoge/stat_server:latest
+    build: .
+    image: stat_server:local
     container_name: stat_server
     restart: unless-stopped
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - ./config.toml:/config.toml
-      - ./stats.json:/stats.json
+      # whole directory, writable: config.toml + backups + node registry
+      - ./data:/data
     ports:
       - 8080:8080
       - 9394:9394
-

@@ -1,0 +1,8 @@
+Dec 11 12:16:19 probe-srv systemd[1]: Started stat_server.service - ServerStatus Server.
+Dec 11 12:16:19 probe-srv stat_server[119]: ✨ stat_server v1.8.2 (35d827d, 2026-12-11 12:15:14 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+Dec 11 12:16:19 probe-srv stat_server[119]: ✨ run in normal mode, load conf from local file `/opt/ServerStatus/config.toml
+Dec 11 12:16:19 probe-srv stat_server[119]: ✨ 已生成初始管理员密码，见 /opt/ServerStatus/admin_initial_password.txt（仅 root 可读）
+Dec 11 12:16:19 probe-srv stat_server[119]: ✨ admin_user: admin
+Dec 11 12:16:19 probe-srv stat_server[119]: 🚀 listening on http://0.0.0.0:8080
+Dec 11 12:16:19 probe-srv stat_server[119]: 🚀 admin panel: http://0.0.0.0:8080/admin
+Dec 11 12:16:19 probe-srv stat_server[119]: 🚀 listening on grpc://0.0.0.0:9394

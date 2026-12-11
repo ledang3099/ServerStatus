@@ -7,4 +7,5 @@ docker run --rm -v "$ROOT/themes-src/hotaru":/app -v ssr-npm:/root/.npm -w /app 
 rm -rf "$ROOT/web/themes/hotaru"
 mkdir -p "$ROOT/web/themes"
 mv "$ROOT/themes-src/hotaru/.out" "$ROOT/web/themes/hotaru"
+rm -rf "$ROOT/web/themes/hotaru/json"   # stats come from the server
 echo "hotaru theme -> web/themes/hotaru"

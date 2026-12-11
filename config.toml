@@ -1,3 +1,4 @@
+# Modified in this fork (see CHANGES.md): neutral examples, [web] section, admin password hashing.
 # 侦听地址, ipv6 使用 [::]:9394
 grpc_addr = "0.0.0.0:9394"
 http_addr = "0.0.0.0:8080"
@@ -9,9 +10,13 @@ grpc_tls = 0
 # 证书最终路径 ${workspace}/${tls_dir}, 包含 server.pem, server.key 文件
 tls_dir = "tls"
 
-# 管理员账号,不设置默认随机生成，用于查看 /detail, /map
-jwt_secret = "" # 修改这个, 使用 openssl rand -base64 16 生成 secret
-admin_user = ""
+# 管理员账号，用于登录 /admin 管理后台及查看 /detail、/map
+# admin_pass 留空时首次启动自动生成随机密码，写入配置目录下的 admin_initial_password.txt（仅 root 可读）；
+# 写明文密码也可以，启动时会自动备份本文件并改为 argon2 哈希保存。
+# 忘记密码：stat_server -c config.toml --admin-passwd
+# jwt_secret 为会话签名密钥，留空自动生成；可在后台「账户与安全」轮换
+jwt_secret = ""
+admin_user = "admin"
 admin_pass = ""
 
 # hosts 跟 hosts_group 两种配置模式任挑一种配置即可
@@ -51,9 +56,9 @@ hosts_group = [
 # 这个设置要比较通知间隔 notify_interval 大，不然收不到告警通知
 group_gc = 30
 
-# !!! 一键部署如果没问题则不需要动，Server 会自行根据你的域名生成 server_url
-# 修正一键部署，请自行替换 ssr.rs 为你的域名,
-# server_url = "https://ssr.rs/report"
+# Client 上报地址（一键安装写入 Client 启动参数），建议在后台「对外地址」页设置。
+# 留空时按 Client 访问安装入口所用的域名推导为 http(s)://<域名>/report
+# server_url = "grpc://probe.example.com:9394"
 # stat_client 默认安装的路径
 workspace = "/opt/ServerStatus"
 
@@ -192,7 +197,7 @@ enabled = false
     // 返回的 json 结构，#{} 为 Object 对象, [] 为数组
     // 最终结果, 固定结构 [是否发送通知，结果对象]
     [message.len() > 0, #{ embeds: [ #{
-      title: ":bell: ServerStatus-Rust :bell:",
+      title: ":bell: ServerStatus :bell:",
       fields: [
         #{ name: "Event", value: event, },
         #{ name: "Datetime", value: now_str(), },
@@ -309,7 +314,7 @@ enabled = false
     // 最终结果, 固定结构 [是否发送通知，结果对象]
     [message.len() > 0, #{
       // 标题
-      title: "ServerStatusRust",
+      title: "ServerStatus",
       // 告警内容
       body: message,
       // 修改成你的设备 key, app 内获取
@@ -319,10 +324,28 @@ enabled = false
       badge: 1,
       sound: "minuet.caf",
       icon: "https://day.app/assets/images/avatar.jpg",
-      group: "SSR",
-      url: "https://github.com/zdz/ServerStatus-Rust"
+      group: "ServerStatus"
 
     }]
   """
 
 ###################### webhook end ##########################
+
+## 状态页与安装入口（本版本新增，后台「外观」「对外地址」页可编辑）
+[web]
+# 状态页默认主题：default | hotaru
+theme = "default"
+# 安装入口地址：目标机器下载安装脚本与 Client 的地址，留空按访问后台的地址推导
+panel_url = ""
+
+# 展示分组与节点展示资料（名称、备注、分组、排序）由后台「节点管理」写入，示例：
+# [[display_groups]]
+# id = "asia"
+# name = "亚洲节点"
+# order = 10
+#
+# [node_profiles."h1"]
+# display_name = "东京 1"
+# note = "仅管理员可见"
+# group = "asia"
+# order = 10

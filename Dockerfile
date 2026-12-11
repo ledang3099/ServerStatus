@@ -1,20 +1,18 @@
-FROM rust:1.76-alpine3.19 as builder
-
+# Container image for stat_server (modified in this fork: current toolchain, writable /data,
+# CA certificates for notifiers, no maintainer branding).
+FROM rust:1-alpine AS builder
 WORKDIR /app
 COPY ./ /app
+RUN apk add --no-cache musl-dev git cmake make g++ perl
+RUN cargo build --release --locked -p stat_server && strip /app/target/release/stat_server
 
-RUN apk add --no-cache musl-dev git cmake make g++
-RUN cargo build --release --bin stat_server
-RUN strip /app/target/release/stat_server
-
-FROM scratch as production
-LABEL maintainer="doge.py@gmail.com" \
-    description="A simple server monitoring tool"
-
-COPY --from=builder /app/config.toml /config.toml
-COPY --from=builder /app/target/release/stat_server /stat_server
-
-WORKDIR /
+FROM alpine:3
+RUN apk add --no-cache ca-certificates tzdata
+COPY --from=builder /app/target/release/stat_server /usr/local/bin/stat_server
+COPY --from=builder /app/config.toml /usr/share/stat_server/config.toml
+# config.toml, backups, nodes_state.json and stats.json live in /data. The directory (not a
+# single file) must be mounted writable so the admin panel can save atomically.
+WORKDIR /data
+VOLUME /data
 EXPOSE 8080 9394
-
-CMD ["/stat_server", "-c", "/config.toml"]
+CMD ["sh", "-c", "test -f /data/config.toml || cp /usr/share/stat_server/config.toml /data/config.toml; exec stat_server -c /data/config.toml"]

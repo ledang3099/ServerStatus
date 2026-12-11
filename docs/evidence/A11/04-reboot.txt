@@ -1,0 +1,19 @@
+# 2026-12-11 20:17:22 +0800 执行 sudo reboot
+# 2026-12-11 20:17:59 +0800 虚拟机重新可登录（约 37 秒）
+$ uptime; last -x reboot | head -3
+ 12:17:59 up 0 min,  1 user,  load average: 2.16, 0.51, 0.17
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+ -1 5569ce628ae44b2882df7d9079934e5a Fri 2026-12-11 12:12:20 UTC Fri 2026-12-11 12:17:24 UTC
+  0 4771970704db4073b3977c6a6ca9bb7a Fri 2026-12-11 12:17:59 UTC Fri 2026-12-11 12:17:59 UTC
+
+$ systemctl is-active stat_client; cat /opt/ServerStatus/.server_status_sys_id
+active
+4295428aa49e55f2fc751ad3d4b607bc
+$ journalctl -u stat_client -b --no-pager
+Dec 11 12:17:56 deb13-vm systemd[1]: Started stat_client.service - ServerStatus Client.
+Dec 11 12:17:56 deb13-vm stat_client[675]: sys id: 4295428aa49e55f2fc751ad3d4b607bc
+Dec 11 12:17:56 deb13-vm stat_client[675]: sys info: {"name":"h1","version":"1.8.2","os_name":"linux","os_arch":"x86_64","os_family":"unix","os_release":"Linux (Debian GNU/Linux 13)","kernel_version":"6.12.121+deb13-amd64","cpu_num":4,"cpu_brand":"QEMU TCG CPU version 2.5+","cpu_vender_id":"AuthenticAMD","host_name":"deb13-vm"}
+Dec 11 12:17:56 deb13-vm stat_client[675]: feature sysinfo enabled
+Dec 11 12:17:56 deb13-vm stat_client[675]: get_network (ipv4, ipv6) => (true, true)

@@ -1,0 +1,14 @@
+# 2026-12-11 20:16:55 +0800  VM: deb13-vm Debian GNU/Linux 13 (trixie) 13.8 Linux 6.12.121+deb13-amd64 x86_64 qemu 
+# 执行（以 root 粘贴后台复制的命令，口令已脱敏）:
+$ curl -fsSL "http://10.0.2.2:18100/i?gid=g1&pass=******&alias=$(hostname)" | bash
+[info] 系统: Debian GNU/Linux 13 (trixie)
+[info] CPU 架构: x86_64
+[info] 下载 Client: http://10.0.2.2:18100/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: 4295428aa49e55f2fc751ad3d4b607bc
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: grpc://10.0.2.2:19400
+[exit code: 0]
+# 用时 9 秒

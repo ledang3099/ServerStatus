@@ -239,6 +239,7 @@ pub async fn init_client(uri: Uri, headers: HeaderMap, Query(params): Query<Hash
             workspace_unit => systemd_escape(&workspace),
             client_opts_unit => systemd_escape(&client_opts),
             pkg_version => env!("CARGO_PKG_VERSION"),
+            server_now => super::session::now(),
         ),
         false,
     )
@@ -271,14 +272,18 @@ pub async fn check(Query(params): Query<HashMap<String, String>>) -> Response {
         params.get("id").unwrap_or(&empty)
     };
     let now = super::session::now();
+    // `since` (server clock) lets the installer ask for a report made by the service it just
+    // (re)started, so a report from the previous process cannot confirm a broken new setup.
+    let since = params.get("since").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
     let seen = nodes::get(id).filter(|n| n.gid == *gid);
     let body = match seen {
         Some(n) => json!({
             "seen": true,
             "online": n.last_seen + cfg.offline_threshold >= now,
+            "fresh": n.last_seen > since,
             "last_seen_ago": now.saturating_sub(n.last_seen),
         }),
-        None => json!({ "seen": false, "online": false }),
+        None => json!({ "seen": false, "online": false, "fresh": false }),
     };
     Json(body).into_response()
 }

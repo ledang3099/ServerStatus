@@ -1,3 +1,4 @@
+# Modified in this fork (see CHANGES.md).
 [package]
 edition = "2021"
 name = "stat_common"

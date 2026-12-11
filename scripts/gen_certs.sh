@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified in this fork: example domains.
 set -ex
 
 \rm -rf *.pem *.key *.srl *.csr ssr.ext
@@ -8,8 +9,8 @@ authorityKeyIdentifier=keyid,issuer
 basicConstraints=CA:FALSE
 subjectAltName = @alt_names
 [alt_names]
-DNS.1 = *.ssr.rs
-DNS.2 = ssr.rs
+DNS.1 = *.example.com
+DNS.2 = example.com
 DNS.3 = *.localhost
 DNS.4 = localhost
 DNS.5 = ssr.server

@@ -187,6 +187,24 @@ async fn main() -> Result<(), anyhow::Error> {
     *notifier::NOTIFIER_HANDLE.lock().unwrap() = Some(Handle::current());
     admin::runtime::publish(cfg, &admin::store::version_of(&content));
     admin::bootstrap();
+
+    // `systemctl reload stat_server` (SIGHUP) re-reads config.toml, like the reload button in
+    // the admin panel. An invalid file is rejected and the running config is kept.
+    #[cfg(unix)]
+    tokio::spawn(async {
+        let Ok(mut hup) = signal::unix::signal(signal::unix::SignalKind::hangup()) else {
+            return;
+        };
+        while hup.recv().await.is_some() {
+            match admin::store::store().reload() {
+                Ok(v) => {
+                    admin::bootstrap();
+                    info!("SIGHUP: config reloaded, version {v}");
+                }
+                Err(e) => error!("SIGHUP: config not reloaded, keeping the running one: {}", config::errors_to_string(&e)),
+            }
+        }
+    });
     admin::nodes::init(admin::data_path("nodes_state.json"));
     admin::install::init_dist_dir(
         args.dist_dir

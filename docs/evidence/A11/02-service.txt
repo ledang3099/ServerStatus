@@ -1,0 +1,46 @@
+$ systemctl is-enabled stat_client; systemctl is-active stat_client
+enabled
+active
+
+$ systemctl status stat_client
+● stat_client.service - ServerStatus Client
+     Loaded: loaded (/etc/systemd/system/stat_client.service; enabled; preset: enabled)
+     Active: active (running) since Fri 2026-12-11 12:17:00 UTC; 14s ago
+ Invocation: fc698438b5a3453d8af1d223157153ed
+   Main PID: 1026 (stat_client)
+      Tasks: 10 (limit: 2314)
+     Memory: 4M (peak: 7.5M)
+        CPU: 3.114s
+     CGroup: /system.slice/stat_client.service
+             └─1026 /opt/ServerStatus/stat_client -a grpc://10.0.2.2:19400 -p ****** -g g1 --alias deb13-vm --interval 1
+
+Dec 11 12:17:00 deb13-vm systemd[1]: Started stat_client.service - ServerStatus Client.
+
+$ cat /etc/systemd/system/stat_client.service（口令已脱敏）
+600 root /etc/systemd/system/stat_client.service
+[Unit]
+Description=ServerStatus Client
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=root
+Group=root
+WorkingDirectory=/opt/ServerStatus
+ExecStart=/opt/ServerStatus/stat_client -a 'grpc://10.0.2.2:19400' -p '******' -g 'g1' --alias 'deb13-vm' --interval 1
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+$ ls -la /opt/ServerStatus; cat .server_status_sys_id
+total 7108
+drwxr-xr-x 2 root root    4096 Dec 11 12:17 .
+drwxr-xr-x 3 root root    4096 Dec 11 12:16 ..
+-rw-r--r-- 1 root root      32 Dec 11 12:17 .server_status_sys_id
+-rwxr-xr-x 1 root root 7265008 Dec 11 12:16 stat_client
+4295428aa49e55f2fc751ad3d4b607bc
+$ /opt/ServerStatus/stat_client --version
+stat_client v1.8.2 (35d827d, 2026-12-11 12:14:42 UTC, rustc 1.100.1, x86_64-unknown-linux-musl)

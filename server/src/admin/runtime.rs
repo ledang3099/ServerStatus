@@ -1,4 +1,5 @@
 //! Publishing a new configuration to the running server.
+use log::{error, info};
 use once_cell::sync::OnceCell;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -36,20 +37,29 @@ pub fn notifiers() -> Notifiers {
 
 pub fn build_notifiers(cfg: &'static Config) -> Vec<Box<dyn Notifier + Send>> {
     let mut v: Vec<Box<dyn Notifier + Send>> = Vec::new();
+    // A notifier whose constructor fails (e.g. reqwest finds no CA certificates on the host)
+    // is skipped with an error instead of taking the request handler, or the whole server
+    // at startup, down with it.
+    fn add(v: &mut Vec<Box<dyn Notifier + Send>>, kind: &str, f: impl FnOnce() -> Box<dyn Notifier + Send>) {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            Ok(n) => v.push(n),
+            Err(_) => error!("notifier `{kind}` could not be initialised and is disabled (check CA certificates / settings)"),
+        }
+    }
     if cfg.tgbot.enabled {
-        v.push(Box::new(notifier::tgbot::TGBot::new(&cfg.tgbot)));
+        add(&mut v, "tgbot", || Box::new(notifier::tgbot::TGBot::new(&cfg.tgbot)));
     }
     if cfg.wechat.enabled {
-        v.push(Box::new(notifier::wechat::WeChat::new(&cfg.wechat)));
+        add(&mut v, "wechat", || Box::new(notifier::wechat::WeChat::new(&cfg.wechat)));
     }
     if cfg.email.enabled {
-        v.push(Box::new(notifier::email::Email::new(&cfg.email)));
+        add(&mut v, "email", || Box::new(notifier::email::Email::new(&cfg.email)));
     }
     if cfg.log.enabled {
-        v.push(Box::new(notifier::log::Log::new(&cfg.log)));
+        add(&mut v, "log", || Box::new(notifier::log::Log::new(&cfg.log)));
     }
     if cfg.webhook.enabled {
-        v.push(Box::new(notifier::webhook::Webhook::new(&cfg.webhook)));
+        add(&mut v, "webhook", || Box::new(notifier::webhook::Webhook::new(&cfg.webhook)));
     }
     v
 }

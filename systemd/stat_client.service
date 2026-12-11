@@ -1,3 +1,4 @@
+# Modified in this fork (see CHANGES.md).
 [Unit]
 Description=ServerStatus Client
 Wants=network-online.target
@@ -10,7 +11,6 @@ Environment="RUST_BACKTRACE=1"
 WorkingDirectory=/opt/ServerStatus
 # EnvironmentFile=/opt/ServerStatus/.env
 ExecStart=/opt/ServerStatus/stat_client -a "http://127.0.0.1:8080/report" -u h1 -p p1
-ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
 

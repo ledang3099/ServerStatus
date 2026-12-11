@@ -7,3 +7,4 @@ node_modules/
 stats.json
 .server_status_sys_id
 themes-src/hotaru/.out/
+__pycache__/
