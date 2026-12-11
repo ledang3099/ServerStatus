@@ -35,7 +35,7 @@ for arch in $ARCHES; do
   cp LICENSE NOTICE "$c/"
   # never ship an identity file from the build machine
   rm -f "$c/.server_status_sys_id"
-  tar -C "$c" --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_client-$target.tar.gz" stat_client LICENSE NOTICE
+  tar -C "$c" --sort=name --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_client-$target.tar.gz" stat_client LICENSE NOTICE
 done
 
 for arch in $ARCHES; do
@@ -48,7 +48,7 @@ for arch in $ARCHES; do
   cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$s/"
   cp docs/部署与运维.md "$s/README.md"
   cp "$OUT"/stat_client-*.tar.gz "$s/dist/"
-  tar -C "$s" --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_server-$target.tar.gz" .
+  tar -C "$s" --sort=name --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_server-$target.tar.gz" .
 done
 
 (cd "$OUT" && sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS)
