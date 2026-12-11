@@ -1,3 +1,5 @@
+// Modified in this fork: signing key follows the live jwt_secret; tokens are invalidated by a
+// password change (fingerprint claim); credentials checked against the password hash.
 use axum::{
     extract::FromRequestParts,
     http::{request::Parts, StatusCode},
@@ -9,7 +11,6 @@ use axum_extra::{
     TypedHeader,
 };
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
-use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fmt::Display;
@@ -17,10 +18,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::G_CONFIG;
 
-pub static KEYS: Lazy<Keys> = Lazy::new(|| {
+fn keys() -> Keys {
     let cfg = G_CONFIG.get().unwrap();
-    Keys::new(cfg.jwt_secret.as_ref().unwrap().as_bytes())
-});
+    Keys::new(cfg.jwt_secret.as_deref().unwrap_or_default().as_bytes())
+}
+
+fn pwd_fp() -> String {
+    let cfg = G_CONFIG.get().unwrap();
+    crate::admin::password::fingerprint(cfg.admin_pass.as_deref().unwrap_or_default())
+}
 
 pub async fn authorize(Json(payload): Json<AuthPayload>) -> Result<Json<AuthBody>, AuthError> {
     if payload.username.is_empty() || payload.password.is_empty() {
@@ -29,19 +35,20 @@ pub async fn authorize(Json(payload): Json<AuthPayload>) -> Result<Json<AuthBody
 
     let mut auth_ok = false;
     if let Some(cfg) = G_CONFIG.get() {
-        auth_ok = cfg.admin_auth(&payload.username, &payload.password);
+        let (u, p) = (payload.username.clone(), payload.password.clone());
+        auth_ok = tokio::task::spawn_blocking(move || cfg.admin_auth(&u, &p)).await.unwrap_or(false);
     }
     if !auth_ok {
         return Err(AuthError::WrongCredentials);
     }
     let claims = Claims {
-        sub: "dev@ssr.rs".to_owned(),
-        company: "Company".to_owned(),
+        sub: payload.username.clone(),
+        company: pwd_fp(),
         // Mandatory expiry time as UTC timestamp
         exp: usize::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()).unwrap_or(usize::MAX) + 7 * 24 * 3600,
     };
     // Create the authorization token
-    let token = encode(&Header::default(), &claims, &KEYS.encoding).map_err(|_| AuthError::TokenCreation)?;
+    let token = encode(&Header::default(), &claims, &keys().encoding).map_err(|_| AuthError::TokenCreation)?;
 
     // Send the authorized token
     Ok(Json(AuthBody::new(token)))
@@ -64,6 +71,7 @@ impl Keys {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
     pub sub: String, // 可选。标题 (令牌指向的人)
+    /// Fingerprint of the admin password hash the token was issued under.
     pub company: String,
     pub exp: usize, // 必须。(validate_exp 在验证中默认为真值)。截止时间 (UTC 时间戳)
 }
@@ -116,8 +124,11 @@ where
             .await
             .map_err(|_| AuthError::InvalidToken)?;
         // Decode the user data
-        let token_data = decode::<Claims>(bearer.token(), &KEYS.decoding, &Validation::default())
+        let token_data = decode::<Claims>(bearer.token(), &keys().decoding, &Validation::default())
             .map_err(|_| AuthError::InvalidToken)?;
+        if token_data.claims.company != pwd_fp() {
+            return Err(AuthError::InvalidToken);
+        }
 
         Ok(token_data.claims)
     }

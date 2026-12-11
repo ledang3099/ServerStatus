@@ -1,3 +1,4 @@
+// Modified in this fork: AdminAuth also accepts a logged-in admin session; hashed passwords.
 use axum::{
     extract::FromRequestParts,
     http::{header, request::Parts, StatusCode},
@@ -56,6 +57,16 @@ where
             StatusCode::UNAUTHORIZED.as_str(),
         )
             .into_response();
+
+        // a logged-in admin (cookie session) may open /detail and /map directly
+        if let Some(s) = crate::admin::session::cookie_value(&parts.headers, crate::admin::session::COOKIE)
+            .and_then(|sid| crate::admin::session::lookup(&sid))
+        {
+            return Ok(AdminAuth(BasicAuth {
+                username: s.user,
+                password: String::new(),
+            }));
+        }
 
         // Extract the token from the authorization header
         let TypedHeader(Authorization(basic_auth)) = parts

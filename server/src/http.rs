@@ -1,8 +1,10 @@
+// Modified in this fork: install script handler moved to admin::install; secrets masked in
+// /api/admin/config.json.
 use crate::assets::Asset;
-use axum::extract::{Path, Query};
+use axum::extract::Path;
 use axum::{
     body::Bytes,
-    http::{header, header::HeaderMap, StatusCode, Uri},
+    http::{header, header::HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -10,7 +12,6 @@ use minijinja::context;
 use prettytable::Table;
 use prost::Message;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use stat_common::{server_status::StatRequest, utils::bytes2human};
@@ -43,7 +44,8 @@ pub async fn admin_api(_claims: jwt::Claims, Path(path): Path<String>) -> Json<V
             return Json(resp);
         }
         "config.json" => {
-            let resp = G_CONFIG.get().unwrap().to_json_value().unwrap();
+            let mut resp = G_CONFIG.get().unwrap().to_json_value().unwrap();
+            crate::admin::store::mask_secrets(&mut resp);
             return Json(resp);
         }
         _ => {
@@ -68,201 +70,6 @@ pub fn init_jinja_tpl() -> Result<(), anyhow::Error> {
     let client_init_sh_s: String = String::from_utf8(client_init_sh.data.into()).unwrap();
     jinja::add_template(KIND, "client-init", client_init_sh_s);
     Ok(())
-}
-
-#[allow(clippy::too_many_lines)]
-pub async fn init_client(uri: Uri, req_header: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
-    // dbg!(&params);
-
-    // query args
-    let invalid = String::new();
-    let pass = params.get("pass").unwrap_or(&invalid);
-    let uid = params.get("uid").unwrap_or(&invalid);
-    let gid = params.get("gid").unwrap_or(&invalid);
-    let alias = params.get("alias").unwrap_or(&invalid);
-
-    if pass.is_empty() || (uid.is_empty() && gid.is_empty()) || (uid.is_empty() && alias.is_empty()) {
-        return (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED.to_string()).into_response();
-    }
-
-    // auth
-    let mut auth_ok = false;
-    if let Some(cfg) = G_CONFIG.get() {
-        if gid.is_empty() {
-            auth_ok = cfg.auth(uid, pass);
-        } else {
-            auth_ok = cfg.group_auth(gid, pass);
-        }
-    }
-    if !auth_ok {
-        return (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED.to_string()).into_response();
-    }
-
-    let mut domain = "localhost".to_string();
-    let mut scheme = "http".to_string();
-    let mut server_url = String::new();
-    let mut workspace = String::new();
-
-    // load deploy config
-    if let Some(cfg) = G_CONFIG.get() {
-        server_url.clone_from(&cfg.server_url);
-        workspace.clone_from(&cfg.workspace);
-    }
-    // build server url
-    if server_url.is_empty() {
-        if let Some(v) = uri.scheme() {
-            scheme = v.to_string();
-            debug!("Http Scheme => {scheme}");
-        }
-        req_header.get("x-forwarded-proto").map(|v| {
-            v.to_str().map(|s| {
-                debug!("x-forwarded-proto => {s}");
-                scheme = s.to_string();
-            })
-        });
-
-        req_header.get("Host").map(|v| {
-            v.to_str().map(|host| {
-                debug!("Http Host => {host}");
-                domain = host.to_string();
-            })
-        });
-        req_header.get("x-forwarded-host").map(|v| {
-            v.to_str().map(|host| {
-                debug!("x-forwarded-host => {host}");
-                domain = host.to_string();
-            })
-        });
-        server_url = format!("{scheme}://{domain}/report");
-    }
-
-    let debug = params.get("debug").is_some_and(|p| p.eq("1"));
-    let vnstat = params.get("vnstat").is_some_and(|p| p.eq("1"));
-    let disable_ping = params.get("ping").is_some_and(|p| p.eq("0"));
-    let disable_tupd = params.get("tupd").is_some_and(|p| p.eq("0"));
-    let disable_extra = params.get("extra").is_some_and(|p| p.eq("0"));
-    let cn = params.get("cn").is_some_and(|p| p.eq("1"));
-    let weight = params
-        .get("weight")
-        .map_or(0_u64, |p| p.parse::<u64>().unwrap_or(0_u64));
-    let vnstat_mr = params
-        .get("vnstat-mr")
-        .map_or(1_u32, |p| p.parse::<u32>().unwrap_or(1_u32));
-    let interval = params
-        .get("interval")
-        .map_or(1_u32, |p| p.parse::<u32>().unwrap_or(1_u32));
-
-    let notify = params.get("notify").is_none_or(|p| !p.eq("0"));
-    let host_type = params.get("type").unwrap_or(&invalid);
-    let location = params.get("loc").unwrap_or(&invalid);
-
-    // cm, ct, cu
-    let cm = params.get("cm").unwrap_or(&invalid);
-    let ct = params.get("ct").unwrap_or(&invalid);
-    let cu = params.get("cu").unwrap_or(&invalid);
-
-    let iface = params.get("iface").unwrap_or(&invalid);
-    let exclude_iface = params.get("exclude-iface").unwrap_or(&invalid);
-
-    // build client opts
-    let mut client_opts = format!(r#"-a "{server_url}" -p "{pass}""#);
-    if debug {
-        client_opts.push_str(" -d");
-    }
-    if vnstat {
-        client_opts.push_str(" -n");
-    }
-    if 1 < vnstat_mr && vnstat_mr <= 28 {
-        let _ = write!(client_opts, r" --vnstat-mr {vnstat_mr}");
-    }
-    if disable_ping {
-        client_opts.push_str(" --disable-ping");
-    }
-    if disable_tupd {
-        client_opts.push_str(" --disable-tupd");
-    }
-    if disable_extra {
-        client_opts.push_str(" --disable-extra");
-    }
-    if weight > 0 {
-        let _ = write!(client_opts, r" -w {weight}");
-    }
-    if !gid.is_empty() {
-        let _ = write!(client_opts, r#" -g "{gid}""#);
-        let _ = write!(client_opts, r#" --alias "{alias}""#);
-    }
-    if !uid.is_empty() {
-        let _ = write!(client_opts, r#" -u "{uid}""#);
-    }
-    if !notify {
-        client_opts.push_str(" --disable-notify");
-    }
-    if !host_type.is_empty() {
-        let _ = write!(client_opts, r#" -t "{host_type}""#);
-    }
-    if !location.is_empty() {
-        let _ = write!(client_opts, r#" --location "{location}""#);
-    }
-    if !cm.is_empty() && cm.contains(':') {
-        let _ = write!(client_opts, r#" --cm "{cm}""#);
-    }
-    if !ct.is_empty() && ct.contains(':') {
-        let _ = write!(client_opts, r#" --ct "{ct}""#);
-    }
-    if !cu.is_empty() && cu.contains(':') {
-        let _ = write!(client_opts, r#" --cu "{cu}""#);
-    }
-
-    if !iface.is_empty() {
-        let _ = write!(client_opts, r#" --iface "{iface}""#);
-    }
-    if !exclude_iface.is_empty() {
-        let _ = write!(client_opts, r#" --exclude-iface "{exclude_iface}""#);
-    }
-
-    if interval > 0 {
-        let _ = write!(client_opts, r" --interval {interval}");
-    }
-
-    let ip_source = params.get("ip-source").unwrap_or(&invalid);
-    if !ip_source.is_empty() {
-        let _ = write!(client_opts, r#" --ip-source "{ip_source}""#);
-    }
-
-    jinja::render_template(
-        KIND,
-        "client-init",
-        context!(
-            pass => pass, uid => uid, gid => gid, alias => alias,
-            vnstat => vnstat, weight => weight, cn => cn,
-            domain => domain, scheme => scheme,
-            server_url => server_url, workspace => workspace,
-            client_opts => client_opts,
-            pkg_version => env!("CARGO_PKG_VERSION"),
-        ),
-        false,
-    )
-    .map(|contents| {
-        (
-            [
-                (header::CONTENT_TYPE, "text/x-sh"),
-                (
-                    header::CONTENT_DISPOSITION,
-                    r#"attachment; filename="ssr-client-init.sh""#,
-                ),
-            ],
-            contents,
-        )
-            .into_response()
-    })
-    .unwrap_or(
-        //
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            StatusCode::INTERNAL_SERVER_ERROR.to_string(),
-        )
-            .into_response(),
-    )
 }
 
 fn render_jinja_ht_tpl(tag: &'static str) -> Response {

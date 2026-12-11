@@ -1,3 +1,5 @@
+// Modified in this fork: admin backend (/admin), hot config reload, install endpoints,
+// theme selection; admin password is no longer printed at startup.
 #![deny(warnings)]
 // #![allow(unused)]
 #[macro_use]
@@ -9,8 +11,6 @@ extern crate prettytable;
 use clap::Parser;
 use once_cell::sync::OnceCell;
 use std::process;
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -23,8 +23,10 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use std::net::SocketAddr;
 use tower_http::cors::{Any, CorsLayer};
 
+mod admin;
 mod assets;
 mod auth;
 mod config;
@@ -36,7 +38,7 @@ mod notifier;
 mod payload;
 mod stats;
 
-static G_CONFIG: OnceCell<crate::config::Config> = OnceCell::new();
+static G_CONFIG: crate::config::ConfigCell = crate::config::ConfigCell::new();
 static G_STATS_MGR: OnceCell<crate::stats::StatsMgr> = OnceCell::new();
 
 #[derive(Parser, Debug)]
@@ -50,6 +52,15 @@ struct Args {
     notify_test: bool,
     #[arg(long = "cloud", help = "cloud mode, load cfg from env var: SRV_CONF")]
     cloud: bool,
+    #[arg(
+        long = "admin-passwd",
+        help = "set the admin password (read from stdin) in the config file and exit"
+    )]
+    admin_passwd: bool,
+    #[arg(long = "admin-user", help = "with --admin-passwd: also set the admin user name")]
+    admin_user: Option<String>,
+    #[arg(long = "dist-dir", help = "client packages served at /dl/ (default: <config dir>/dist)")]
+    dist_dir: Option<String>,
 }
 
 fn create_app_router() -> Router {
@@ -57,19 +68,41 @@ fn create_app_router() -> Router {
         .allow_methods([Method::GET, Method::POST])
         .allow_origin(Any);
 
-    Router::new()
+    let public = Router::new()
         .route("/report", post(http::report))
         .route("/json/stats.json", get(http::get_stats_json)) // 兼容就旧主题
-        // .route("/config.pub.json", get(http::get_site_config_json)) // TODO
+        .route("/themes/{theme}/json/stats.json", get(http::get_stats_json))
         .route("/api/admin/authorize", post(jwt::authorize))
         .route("/api/admin/{path}", get(http::admin_api)) // stats.json || config.json
-        // .route("/admin", get(assets::admin_index_handler))
         .route("/detail", get(http::get_detail))
         .route("/map", get(http::get_map))
-        .route("/i", get(http::init_client))
+        .route("/i", get(admin::install::init_client))
+        .route("/i/check", get(admin::install::check))
+        .route("/dl/{file}", get(admin::install::download))
         .route("/", get(assets::index_handler))
-        .fallback(fallback)
-        .layer(cors_layer)
+        .layer(cors_layer);
+
+    // same-origin only: no CORS layer
+    let admin_api = Router::new()
+        .route("/admin/api/login", post(admin::api::login))
+        .route("/admin/api/logout", post(admin::api::logout))
+        .route("/admin/api/session", get(admin::api::session_info))
+        .route("/admin/api/password", post(admin::api::change_password))
+        .route("/admin/api/secret/rotate", post(admin::api::rotate_secret))
+        .route("/admin/api/config", get(admin::api::get_config).post(admin::api::save_config))
+        .route("/admin/api/config/reload", post(admin::api::reload_config))
+        .route("/admin/api/addr", get(admin::api::get_addr).post(admin::api::save_addr))
+        .route("/admin/api/nodes", get(admin::api::list_nodes))
+        .route("/admin/api/node", post(admin::api::save_node))
+        .route("/admin/api/node/forget", post(admin::api::forget_node))
+        .route("/admin/api/nodes/reorder", post(admin::api::reorder_nodes))
+        .route("/admin/api/group", post(admin::api::save_group))
+        .route("/admin/api/group/delete", post(admin::api::delete_group))
+        .route("/admin/api/install", get(admin::api::install_info))
+        .route("/admin", get(assets::admin_index_handler))
+        .route("/admin/", get(assets::admin_index_handler));
+
+    public.merge(admin_api).fallback(fallback)
 }
 
 async fn fallback(uri: Uri) -> impl IntoResponse {
@@ -111,57 +144,61 @@ async fn main() -> Result<(), anyhow::Error> {
 
     // config test
     if args.config_test {
-        config::test_from_file(&args.config).unwrap();
+        if let Err(e) = config::test_from_file(&args.config) {
+            eprintln!("❌ {e}");
+            process::exit(1);
+        }
         eprintln!("✨ the conf file {} syntax is ok", &args.config);
         eprintln!("✨ the conf file {} test is successful", &args.config);
         process::exit(0);
     }
 
     // config load
-    if let Some(cfg) = if args.cloud {
+    let loaded = if args.cloud {
         // export SRV_CONF=$(cat config.toml)
-        // echo "$SRV_CONF"
         eprintln!("✨ run in cloud mode, load config from env");
         config::from_env()
     } else {
         eprintln!("✨ run in normal mode, load conf from local file `{}", &args.config);
         config::from_file(&args.config)
-    } {
-        debug!("{}", serde_json::to_string_pretty(&cfg).unwrap());
-        G_CONFIG.set(cfg).unwrap();
-    } else {
-        error!("can't parse config");
-        process::exit(1);
+    };
+    let (content, cfg) = match loaded {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("❌ can't parse config: {e}");
+            process::exit(1);
+        }
+    };
+    for w in &cfg.warnings {
+        eprintln!("⚠️  {w}");
     }
+    admin::store::init(&args.config, args.cloud, &content);
+
+    if args.admin_passwd {
+        G_CONFIG.set(cfg);
+        if let Err(e) = admin::cli_set_password(args.admin_user.clone()) {
+            eprintln!("❌ {e}");
+            process::exit(1);
+        }
+        process::exit(0);
+    }
+
+    admin::runtime::init_boot(&cfg);
+    *notifier::NOTIFIER_HANDLE.lock().unwrap() = Some(Handle::current());
+    admin::runtime::publish(cfg, &admin::store::version_of(&content));
+    admin::bootstrap();
+    admin::nodes::init(admin::data_path("nodes_state.json"));
+    admin::install::init_dist_dir(
+        args.dist_dir
+            .as_ref()
+            .map_or_else(|| admin::data_path("dist"), std::path::PathBuf::from),
+    );
+    eprintln!("✨ admin_user: {}", G_CONFIG.get().unwrap().admin_user.as_deref().unwrap_or_default());
 
     // init tpl
     http::init_jinja_tpl().unwrap();
 
-    // init notifier
-    *notifier::NOTIFIER_HANDLE.lock().unwrap() = Some(Handle::current());
-    let cfg = G_CONFIG.get().unwrap();
-    let notifies: Arc<Mutex<Vec<Box<dyn notifier::Notifier + Send>>>> = Arc::new(Mutex::new(Vec::new()));
-    if cfg.tgbot.enabled {
-        let o = Box::new(notifier::tgbot::TGBot::new(&cfg.tgbot));
-        notifies.lock().unwrap().push(o);
-    }
-    if cfg.wechat.enabled {
-        let o = Box::new(notifier::wechat::WeChat::new(&cfg.wechat));
-        notifies.lock().unwrap().push(o);
-    }
-    if cfg.email.enabled {
-        let o = Box::new(notifier::email::Email::new(&cfg.email));
-        notifies.lock().unwrap().push(o);
-    }
-    if cfg.log.enabled {
-        let o = Box::new(notifier::log::Log::new(&cfg.log));
-        notifies.lock().unwrap().push(o);
-    }
-    if cfg.webhook.enabled {
-        let o = Box::new(notifier::webhook::Webhook::new(&cfg.webhook));
-        notifies.lock().unwrap().push(o);
-    }
-    // init notifier end
+    let notifies = admin::runtime::notifiers();
 
     // notify test
     if args.notify_test {
@@ -176,23 +213,32 @@ async fn main() -> Result<(), anyhow::Error> {
 
     // init mgr
     let mut mgr = crate::stats::StatsMgr::new();
-    mgr.init(G_CONFIG.get().unwrap(), notifies)?;
+    mgr.init(notifies)?;
     if G_STATS_MGR.set(mgr).is_err() {
         error!("can't set G_STATS_MGR");
         process::exit(1);
     }
 
+    let cfg = G_CONFIG.get().unwrap();
     // serv grpc
-    tokio::spawn(async move { grpc::serv_grpc(cfg).await });
+    tokio::spawn(async move {
+        if let Err(e) = grpc::serv_grpc(cfg).await {
+            eprintln!("❌ grpc server error: {e}");
+        }
+    });
 
     let http_addr = cfg.http_addr.clone();
     eprintln!("🚀 listening on http://{http_addr}");
+    eprintln!("🚀 admin panel: http://{http_addr}/admin");
 
     let listener = TcpListener::bind(&http_addr).await.unwrap();
-    axum::serve(listener, create_app_router())
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .unwrap();
+    axum::serve(
+        listener,
+        create_app_router().into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .unwrap();
 
     Ok(())
 }

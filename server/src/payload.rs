@@ -1,3 +1,4 @@
+// Modified in this fork: `group` (display group name) and internal `base_alias`.
 #![deny(warnings)]
 #![allow(clippy::struct_excessive_bools)]
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,12 @@ pub struct HostStat {
 
     #[serde(skip_deserializing)]
     pub labels: String,
+    /// Display group name set by the admin (empty: ungrouped).
+    #[serde(skip_deserializing)]
+    pub group: String,
+    /// Alias before the admin display-name override is applied.
+    #[serde(skip)]
+    pub base_alias: String,
     #[serde(skip_deserializing)]
     pub custom: String,
 

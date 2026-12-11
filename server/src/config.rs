@@ -1,11 +1,14 @@
+// Modified in this fork: hot-reloadable config holder, structured parse/validation
+// errors, admin password hashing support, web/display-group/node-profile sections.
 #![deny(warnings)]
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env;
 use std::fs;
-use uuid::Uuid;
+use std::net::SocketAddr;
+use std::sync::RwLock;
 
 use crate::notifier;
 
@@ -24,6 +27,14 @@ fn default_workspace() -> String {
 fn default_tls_dir() -> String {
     "tls".to_string()
 }
+fn default_theme() -> String {
+    "default".to_string()
+}
+
+/// Lower bound the baseline silently applies to the three interval settings (seconds).
+pub const MIN_INTERVAL_SECS: u64 = 30;
+/// Themes bundled in this build. `default` is always present.
+pub const THEMES: [&str; 2] = ["default", "hotaru"];
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Host {
@@ -97,6 +108,57 @@ impl HostGroup {
     }
 }
 
+/// `[web]` — settings added by this fork for the status page and installer.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct WebConfig {
+    /// Theme served at `/`.
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Public base URL of this panel used in install commands (`/i`, `/dl`).
+    /// Empty: derived from the admin's request.
+    #[serde(default = "Default::default")]
+    pub panel_url: String,
+}
+
+impl Default for WebConfig {
+    fn default() -> Self {
+        Self {
+            theme: default_theme(),
+            panel_url: String::new(),
+        }
+    }
+}
+
+/// `[[display_groups]]` — presentation-only grouping of nodes (independent of `hosts_group.gid`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct DisplayGroup {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "Default::default")]
+    pub order: i64,
+}
+
+/// `[node_profiles."<node id>"]` — admin-maintained presentation data for one node.
+/// The key is the stable report identity: `hosts[].name` or the client's sys id in group mode.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct NodeProfile {
+    #[serde(default = "Default::default", skip_serializing_if = "String::is_empty")]
+    pub display_name: String,
+    /// Admin-only note. Never exposed by public endpoints.
+    #[serde(default = "Default::default", skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(default = "Default::default", skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub order: Option<i64>,
+}
+
+impl NodeProfile {
+    pub fn is_empty(&self) -> bool {
+        self.display_name.is_empty() && self.note.is_empty() && self.group.is_empty() && self.order.is_none()
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Config {
     #[serde(default = "default_http_addr")]
@@ -111,9 +173,11 @@ pub struct Config {
     pub grpc_tls: u32,
     #[serde(default = "default_tls_dir")]
     pub tls_dir: String,
-    // admin user & pass
+    // admin user & pass (pass is an argon2 PHC hash after migration)
     pub admin_user: Option<String>,
+    #[serde(skip_serializing)]
     pub admin_pass: Option<String>,
+    #[serde(skip_serializing)]
     pub jwt_secret: Option<String>,
 
     #[serde(default = "Default::default")]
@@ -140,11 +204,22 @@ pub struct Config {
     #[serde(default = "default_workspace")]
     pub workspace: String,
 
+    #[serde(default = "Default::default")]
+    pub web: WebConfig,
+    #[serde(default = "Default::default")]
+    pub display_groups: Vec<DisplayGroup>,
+    #[serde(default = "Default::default")]
+    pub node_profiles: BTreeMap<String, NodeProfile>,
+
     #[serde(skip_deserializing)]
     pub hosts_map: HashMap<String, Host>,
 
     #[serde(skip_deserializing)]
     pub hosts_group_map: HashMap<String, HostGroup>,
+
+    /// Problems found while loading that did not prevent startup (shown in the admin UI).
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 impl Config {
@@ -162,7 +237,7 @@ impl Config {
     }
     pub fn admin_auth(&self, user: &str, pass: &str) -> bool {
         if let (Some(u), Some(p)) = (self.admin_user.as_ref(), self.admin_pass.as_ref()) {
-            return user.eq(u.as_str()) && pass.eq(p.as_str());
+            return user.eq(u.as_str()) && crate::admin::password::verify(pass, p);
         }
         false
     }
@@ -171,15 +246,222 @@ impl Config {
         serde_json::to_value(self).map_err(anyhow::Error::new)
     }
 
-    // pub fn to_string(&self) -> Result<String> {
-    //     serde_json::to_string(&self).map_err(anyhow::Error::new)
-    // }
+    pub fn display_group(&self, id: &str) -> Option<&DisplayGroup> {
+        if id.is_empty() {
+            return None;
+        }
+        self.display_groups.iter().find(|g| g.id == id)
+    }
 }
 
-pub fn from_str(content: &str) -> Option<Config> {
-    let mut o = toml::from_str::<Config>(content).unwrap();
-    o.hosts_map = HashMap::new();
+/// A config load failure with an optional 1-based line/column taken from the TOML parser.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadError {
+    pub message: String,
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+    pub field: Option<String>,
+}
 
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(field) = &self.field {
+            write!(f, "{field}: ")?;
+        }
+        if let (Some(l), Some(c)) = (self.line, self.column) {
+            write!(f, "第 {l} 行第 {c} 列: ")?;
+        }
+        write!(f, "{}", self.message)
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+fn line_col(content: &str, offset: usize) -> (usize, usize) {
+    let before = &content[..offset.min(content.len())];
+    let line = before.matches('\n').count() + 1;
+    let col = before.rsplit('\n').next().map_or(0, |s| s.chars().count()) + 1;
+    (line, col)
+}
+
+fn field_err(field: impl Into<String>, msg: impl Into<String>) -> LoadError {
+    LoadError {
+        message: msg.into(),
+        line: None,
+        column: None,
+        field: Some(field.into()),
+    }
+}
+
+fn check_socket_addr(field: &str, v: &str, errs: &mut Vec<LoadError>) {
+    if v.parse::<SocketAddr>().is_err() {
+        errs.push(field_err(field, format!("监听地址无效: `{v}`，格式应为 IP:端口，如 0.0.0.0:8080 或 [::]:8080")));
+    }
+}
+
+/// Validate a client-facing report URL (`server_url`). Empty is allowed (auto derive).
+pub fn validate_report_url(v: &str) -> std::result::Result<(), String> {
+    if v.is_empty() {
+        return Ok(());
+    }
+    let u = url::Url::parse(v).map_err(|e| format!("不是合法的 URL: {e}"))?;
+    match u.scheme() {
+        "http" | "https" | "grpc" | "grpcs" => {}
+        s => return Err(format!("不支持的协议 `{s}`，可选 http、https、grpc、grpcs")),
+    }
+    let host = u.host_str().unwrap_or_default();
+    validate_public_host(host)?;
+    if let Some(p) = u.port() {
+        if p == 0 {
+            return Err("端口范围为 1–65535".into());
+        }
+    }
+    Ok(())
+}
+
+/// A host the clients can reach: not empty, no wildcard/listen-any address, no path or glob characters.
+pub fn validate_public_host(host: &str) -> std::result::Result<(), String> {
+    let h = host.trim_start_matches('[').trim_end_matches(']');
+    if h.is_empty() {
+        return Err("域名不能为空".into());
+    }
+    if h.contains(['/', '*', '?', '#', ' ', '@']) {
+        return Err("域名只能是主机名或 IP，不能包含路径、通配符或空格".into());
+    }
+    if h == "0.0.0.0" || h == "::" {
+        return Err("不能使用通配监听地址 0.0.0.0 或 ::，请填写 Client 可以访问的域名或 IP".into());
+    }
+    Ok(())
+}
+
+fn validate(o: &Config, strict: bool) -> (Vec<LoadError>, Vec<String>) {
+    let mut errs = Vec::new();
+    let mut warns = Vec::new();
+
+    check_socket_addr("http_addr", &o.http_addr, &mut errs);
+    check_socket_addr("grpc_addr", &o.grpc_addr, &mut errs);
+    if o.grpc_tls > 2 {
+        errs.push(field_err("grpc_tls", "只能是 0（关闭）、1（TLS）或 2（mTLS）"));
+    } else if o.grpc_tls > 0 {
+        let dir = std::path::Path::new(&o.tls_dir);
+        let mut need = vec!["server.pem", "server.key"];
+        if o.grpc_tls == 2 {
+            need.push("ca.pem");
+        }
+        for f in need {
+            if !dir.join(f).is_file() {
+                let msg = format!("grpc_tls={} 需要证书文件 {}，当前不存在", o.grpc_tls, dir.join(f).display());
+                if strict {
+                    errs.push(field_err("tls_dir", msg));
+                } else {
+                    warns.push(msg);
+                }
+            }
+        }
+    }
+
+    let mut names = HashSet::new();
+    for (i, h) in o.hosts.iter().enumerate() {
+        let f = format!("hosts[{i}]");
+        if h.name.trim().is_empty() {
+            errs.push(field_err(format!("{f}.name"), "节点标识 name 不能为空"));
+        } else if !names.insert(h.name.as_str()) {
+            errs.push(field_err(format!("{f}.name"), format!("节点标识 `{}` 重复", h.name)));
+        }
+        if h.password.is_empty() {
+            errs.push(field_err(format!("{f}.password"), "节点口令不能为空"));
+        }
+        if h.monthstart > 31 {
+            errs.push(field_err(format!("{f}.monthstart"), "月流量起算日应为 1–31"));
+        }
+    }
+    let mut gids = HashSet::new();
+    for (i, g) in o.hosts_group.iter().enumerate() {
+        let f = format!("hosts_group[{i}]");
+        if g.gid.trim().is_empty() {
+            errs.push(field_err(format!("{f}.gid"), "注册组 gid 不能为空"));
+        } else if !gids.insert(g.gid.as_str()) {
+            errs.push(field_err(format!("{f}.gid"), format!("注册组 gid `{}` 重复", g.gid)));
+        }
+        if g.password.is_empty() {
+            errs.push(field_err(format!("{f}.password"), "注册组口令不能为空"));
+        }
+    }
+
+    for (i, r) in o.webhook.receiver.iter().enumerate() {
+        if r.enabled && url::Url::parse(&r.url).is_err() {
+            errs.push(field_err(format!("webhook.receiver[{i}].url"), "启用的接收器需要合法的 URL"));
+        }
+    }
+
+    if let Err(e) = validate_report_url(&o.server_url) {
+        errs.push(field_err("server_url", e));
+    }
+    if !o.web.panel_url.is_empty() {
+        match url::Url::parse(&o.web.panel_url) {
+            Ok(u) if matches!(u.scheme(), "http" | "https") => {
+                if let Err(e) = validate_public_host(u.host_str().unwrap_or_default()) {
+                    errs.push(field_err("web.panel_url", e));
+                }
+            }
+            _ => errs.push(field_err("web.panel_url", "安装入口地址应为 http(s)://域名[:端口]")),
+        }
+    }
+    if !THEMES.contains(&o.web.theme.as_str()) {
+        let msg = format!("未知主题 `{}`，可选: {}", o.web.theme, THEMES.join(", "));
+        if strict {
+            errs.push(field_err("web.theme", msg));
+        } else {
+            warns.push(format!("{msg}；已回退默认主题"));
+        }
+    }
+
+    let mut group_ids = HashSet::new();
+    for (i, g) in o.display_groups.iter().enumerate() {
+        if g.id.trim().is_empty() || !group_ids.insert(g.id.as_str()) {
+            errs.push(field_err(format!("display_groups[{i}].id"), "展示分组 id 为空或重复"));
+        }
+        if g.name.trim().is_empty() {
+            errs.push(field_err(format!("display_groups[{i}].name"), "展示分组名称不能为空"));
+        }
+    }
+    for (id, p) in &o.node_profiles {
+        if !p.group.is_empty() && !group_ids.contains(p.group.as_str()) {
+            let msg = format!("节点 `{id}` 引用了不存在的展示分组 `{}`，按未分组显示", p.group);
+            warns.push(msg);
+        }
+    }
+
+    (errs, warns)
+}
+
+/// Parse and validate. `strict` turns soft problems (missing TLS files, unknown theme) into errors;
+/// it is used when the admin saves, while startup/reload stays lenient like the baseline.
+pub fn parse(content: &str, strict: bool) -> std::result::Result<Config, Vec<LoadError>> {
+    let mut o = toml::from_str::<Config>(content).map_err(|e| {
+        let (line, column) = e.span().map_or((None, None), |s| {
+            let (l, c) = line_col(content, s.start);
+            (Some(l), Some(c))
+        });
+        vec![LoadError {
+            message: e.message().to_string(),
+            line,
+            column,
+            field: None,
+        }]
+    })?;
+
+    let (errs, warns) = validate(&o, strict);
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    o.warnings = warns;
+    normalize(&mut o);
+    Ok(o)
+}
+
+fn normalize(o: &mut Config) {
+    o.hosts_map = HashMap::new();
     for (idx, host) in o.hosts.iter_mut().enumerate() {
         host.pos = idx;
         if host.alias.is_empty() {
@@ -192,55 +474,66 @@ pub fn from_str(content: &str) -> Option<Config> {
         o.hosts_map.insert(host.name.clone(), host.clone());
     }
 
+    o.hosts_group_map = HashMap::new();
     for (idx, group) in o.hosts_group.iter_mut().enumerate() {
         group.pos = idx;
         group.weight = (10000 - (1 + idx) * 100) as u64;
         o.hosts_group_map.insert(group.gid.clone(), group.clone());
     }
 
-    if o.offline_threshold < 30 {
-        o.offline_threshold = 30;
+    if o.offline_threshold < MIN_INTERVAL_SECS {
+        o.offline_threshold = MIN_INTERVAL_SECS;
     }
-    if o.notify_interval < 30 {
-        o.notify_interval = 30;
+    if o.notify_interval < MIN_INTERVAL_SECS {
+        o.notify_interval = MIN_INTERVAL_SECS;
     }
-    if o.group_gc < 30 {
-        o.group_gc = 30;
+    if o.group_gc < MIN_INTERVAL_SECS {
+        o.group_gc = MIN_INTERVAL_SECS;
+    }
+    if !THEMES.contains(&o.web.theme.as_str()) {
+        o.web.theme = default_theme();
     }
 
-    if o.admin_user.is_none() || o.admin_user.as_ref()?.is_empty() {
+    if o.admin_user.as_ref().is_none_or(String::is_empty) {
         o.admin_user = Some("admin".to_string());
     }
-    if o.admin_pass.is_none() || o.admin_pass.as_ref()?.is_empty() {
-        o.admin_pass = Some(Uuid::new_v4().to_string());
+    // admin_pass / jwt_secret are filled by admin::bootstrap, which can persist them.
+}
+
+pub fn errors_to_string(errs: &[LoadError]) -> String {
+    errs.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
+}
+
+/// Global, hot-swappable configuration. Each published `Config` is leaked so the rest of the
+/// server can keep holding `&'static Config`; reloads are rare admin actions.
+pub struct ConfigCell(RwLock<Option<&'static Config>>);
+
+impl ConfigCell {
+    pub const fn new() -> Self {
+        Self(RwLock::new(None))
     }
-    if o.jwt_secret.is_none() || o.jwt_secret.as_ref()?.is_empty() {
-        o.jwt_secret = Some(Uuid::new_v4().to_string());
+    pub fn get(&self) -> Option<&'static Config> {
+        *self.0.read().unwrap()
     }
-
-    eprintln!("✨ admin_user: {}", o.admin_user.as_ref()?);
-    eprintln!("✨ admin_pass: {}", o.admin_pass.as_ref()?);
-
-    Some(o)
+    pub fn set(&self, cfg: Config) -> &'static Config {
+        let leaked: &'static Config = Box::leak(Box::new(cfg));
+        *self.0.write().unwrap() = Some(leaked);
+        leaked
+    }
 }
 
-pub fn from_env() -> Option<Config> {
-    from_str(
-        env::var("SRV_CONF")
-            .expect("can't load config from env `SRV_CONF")
-            .as_str(),
-    )
+pub fn from_env() -> Result<(String, Config)> {
+    let content = env::var("SRV_CONF").map_err(|_| anyhow!("can't load config from env `SRV_CONF`"))?;
+    let cfg = parse(&content, false).map_err(|e| anyhow!(errors_to_string(&e)))?;
+    Ok((content, cfg))
 }
 
-pub fn from_file(cfg: &str) -> Option<Config> {
-    fs::read_to_string(cfg)
-        .map(|contents| from_str(contents.as_str()))
-        .ok()?
+pub fn from_file(path: &str) -> Result<(String, Config)> {
+    let content = fs::read_to_string(path).map_err(|e| anyhow!("读取配置文件 {path} 失败: {e}"))?;
+    let cfg = parse(&content, false).map_err(|e| anyhow!(errors_to_string(&e)))?;
+    Ok((content, cfg))
 }
 
-pub fn test_from_file(cfg: &str) -> Result<Config> {
-    fs::read_to_string(cfg)
-        .map(|contents| toml::from_str::<Config>(&contents))
-        .unwrap()
-        .map_err(anyhow::Error::new)
+pub fn test_from_file(path: &str) -> Result<()> {
+    from_file(path).map(|_| ())
 }

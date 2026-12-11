@@ -1,3 +1,5 @@
+// Modified in this fork: hot-reloadable config, node registry, display names / groups / order,
+// group clients can no longer take over a static host's identity.
 #![allow(unused)]
 use anyhow::Result;
 use chrono::{Datelike, Local, Timelike};
@@ -29,6 +31,52 @@ static STAT_SENDER: OnceCell<SyncSender<Cow<HostStat>>> = OnceCell::new();
 pub struct StatsMgr {
     resp_json: Arc<Mutex<String>>,
     stats_data: Arc<Mutex<StatsResp>>,
+    hosts_map: Arc<Mutex<HashMap<String, Host>>>,
+    stat_map: Arc<Mutex<HashMap<String, Arc<HostStat>>>>,
+}
+
+/// Live metrics for the admin node list.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LiveSummary {
+    pub online: bool,
+    pub cpu: f64,
+    pub memory_used: u64,
+    pub memory_total: u64,
+    pub hdd_used: u64,
+    pub hdd_total: u64,
+    pub uptime: String,
+    pub latest_ts: u64,
+}
+
+fn baseline_cmp(a: &HostStat, b: &HostStat) -> std::cmp::Ordering {
+    if a.weight != b.weight {
+        return a.weight.cmp(&b.weight).reverse();
+    }
+    if a.pos != b.pos {
+        return a.pos.cmp(&b.pos);
+    }
+    // same group
+    a.alias.cmp(&b.alias)
+}
+
+/// Display order: display group (by group order, then id; ungrouped last), then the node's
+/// explicit order (ascending, ties by stable id), then nodes without an explicit order in the
+/// baseline order (weight / config position / name).
+pub fn display_cmp(cfg: &crate::config::Config, a: &HostStat, b: &HostStat) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let group_key = |s: &HostStat| {
+        cfg.node_profiles
+            .get(&s.name)
+            .and_then(|p| cfg.display_group(&p.group))
+            .map_or((1, 0, String::new()), |g| (0, g.order, g.id.clone()))
+    };
+    let ord = |s: &HostStat| cfg.node_profiles.get(&s.name).and_then(|p| p.order);
+    group_key(a).cmp(&group_key(b)).then_with(|| match (ord(a), ord(b)) {
+        (Some(x), Some(y)) => x.cmp(&y).then_with(|| a.name.cmp(&b.name)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => baseline_cmp(a, b),
+    })
 }
 
 impl StatsMgr {
@@ -36,7 +84,76 @@ impl StatsMgr {
         Self {
             resp_json: Arc::new(Mutex::new("{}".to_string())),
             stats_data: Arc::new(Mutex::new(StatsResp::new())),
+            hosts_map: Arc::new(Mutex::new(HashMap::new())),
+            stat_map: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Apply a newly published config to the live host table: add/update/remove static hosts,
+    /// refresh or drop dynamic hosts whose template changed or disappeared.
+    pub fn sync_hosts(&self, cfg: &crate::config::Config) {
+        let mut removed = vec![];
+        if let Ok(mut hm) = self.hosts_map.lock() {
+            hm.retain(|name, h| {
+                let keep = if h.gid.is_empty() {
+                    cfg.hosts_map.contains_key(name)
+                } else {
+                    cfg.hosts_group_map.contains_key(&h.gid) && !cfg.hosts_map.contains_key(name)
+                };
+                if !keep {
+                    removed.push(name.clone());
+                }
+                keep
+            });
+            for (name, h) in &cfg.hosts_map {
+                let mut nh = h.clone();
+                if let Some(old) = hm.get(name) {
+                    nh.last_network_in = old.last_network_in;
+                    nh.last_network_out = old.last_network_out;
+                    nh.latest_ts = old.latest_ts;
+                }
+                hm.insert(name.clone(), nh);
+            }
+            for h in hm.values_mut() {
+                if h.gid.is_empty() {
+                    continue;
+                }
+                if let Some(g) = cfg.hosts_group_map.get(&h.gid) {
+                    let mut nh = g.inst_host(&h.name);
+                    nh.last_network_in = h.last_network_in;
+                    nh.last_network_out = h.last_network_out;
+                    nh.latest_ts = h.latest_ts;
+                    *h = nh;
+                }
+            }
+        }
+        if let Ok(mut sm) = self.stat_map.lock() {
+            for name in &removed {
+                sm.remove(name);
+            }
+        }
+    }
+
+    pub fn live_summary(&self) -> HashMap<String, LiveSummary> {
+        let data = self.stats_data.lock().unwrap();
+        data.servers
+            .iter()
+            .map(|s| {
+                (
+                    s.name.clone(),
+                    LiveSummary {
+                        online: s.online4 || s.online6,
+                        cpu: s.cpu,
+                        memory_used: s.memory_used,
+                        memory_total: s.memory_total,
+                        hdd_used: s.hdd_used,
+                        hdd_total: s.hdd_total,
+                        uptime: s.uptime_str.clone(),
+                        latest_ts: s.latest_ts,
+                    },
+                )
+            })
+            .collect()
     }
 
     fn load_last_network(hosts_map: &mut HashMap<String, Host>) {
@@ -72,12 +189,10 @@ impl StatsMgr {
 
     #[allow(clippy::too_many_lines)]
     #[allow(clippy::unnecessary_wraps)]
-    pub fn init(
-        &mut self,
-        cfg: &'static crate::config::Config,
-        notifies: Arc<Mutex<Vec<Box<dyn Notifier + Send>>>>,
-    ) -> Result<()> {
-        let hosts_map_base = Arc::new(Mutex::new(cfg.hosts_map.clone()));
+    pub fn init(&mut self, notifies: Arc<Mutex<Vec<Box<dyn Notifier + Send>>>>) -> Result<()> {
+        let cfg0 = crate::G_CONFIG.get().unwrap();
+        *self.hosts_map.lock().unwrap() = cfg0.hosts_map.clone();
+        let hosts_map_base = self.hosts_map.clone();
 
         // load last_network_in/out
         if let Ok(mut hosts_map_guard) = hosts_map_base.lock() {
@@ -88,7 +203,7 @@ impl StatsMgr {
         STAT_SENDER.set(stat_tx).unwrap();
         let (notifier_tx, notifier_rx) = sync_channel(512);
 
-        let stat_map: Arc<Mutex<HashMap<String, Arc<HostStat>>>> = Arc::new(Mutex::new(HashMap::new()));
+        let stat_map = self.stat_map.clone();
 
         // stat_rx thread
         thread::spawn({
@@ -99,6 +214,7 @@ impl StatsMgr {
             move || loop {
                 while let Ok(mut stat) = stat_rx.recv() {
                     trace!("recv stat `{stat:?}");
+                    let cfg = crate::G_CONFIG.get().unwrap();
 
                     let mut stat_t = stat.to_mut();
 
@@ -110,6 +226,11 @@ impl StatsMgr {
 
                         if let Ok(mut hosts_map) = hosts_map.lock() {
                             let host = hosts_map.get(&stat_t.name);
+                            // a group client must not take over a static host's identity
+                            if cfg.hosts_map.contains_key(&stat_t.name) {
+                                warn!("reject group report using static host name `{}`", stat_t.name);
+                                continue;
+                            }
                             if host.is_none() || !host.unwrap().gid.eq(&stat_t.gid) {
                                 if let Some(group) = cfg.hosts_group_map.get(&stat_t.gid) {
                                     // 名称不变，换组了，更新组配置 & last in/out
@@ -156,9 +277,11 @@ impl StatsMgr {
                         if !info.alias.is_empty() {
                             stat_t.alias = info.alias.clone();
                         }
+                        stat_t.base_alias = stat_t.alias.clone();
 
                         info.latest_ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
                         stat_t.latest_ts = info.latest_ts;
+                        crate::admin::nodes::touch(stat_t, info.latest_ts);
 
                         // last_network_in/out
                         if !stat_t.vnstat {
@@ -226,8 +349,10 @@ impl StatsMgr {
             let mut latest_save_ts = 0_u64;
             let mut latest_group_gc = 0_u64;
             let mut latest_alert_check_ts = 0_u64;
+            let mut latest_registry_save = 0_u64;
             move || loop {
                 thread::sleep(Duration::from_millis(500));
+                let cfg = crate::G_CONFIG.get().unwrap();
 
                 let mut resp = StatsResp::new();
                 let now = resp.updated;
@@ -249,11 +374,39 @@ impl StatsMgr {
                 if let Ok(mut host_stat_map) = stat_map.lock() {
                     for (_, stat) in host_stat_map.iter_mut() {
                         if stat.disabled {
+                            // keep the presentation fields current for silenced/offline hosts too
+                            let o = Arc::make_mut(stat);
+                            if o.latest_ts + cfg.offline_threshold < now {
+                                o.online4 = false;
+                                o.online6 = false;
+                            }
+                            let profile = cfg.node_profiles.get(&o.name);
+                            if let Some(p) = profile.filter(|p| !p.display_name.is_empty()) {
+                                o.alias = p.display_name.clone();
+                            } else if !o.base_alias.is_empty() {
+                                o.alias = o.base_alias.clone();
+                            }
+                            o.group = profile
+                                .and_then(|p| cfg.display_group(&p.group))
+                                .map(|g| g.name.clone())
+                                .unwrap_or_default();
                             resp.servers.push(Arc::clone(stat));
                             continue;
                         }
                         let notify_event = {
                             let o = Arc::make_mut(stat);
+                            // presentation: admin display name / group (refreshed every tick)
+                            let profile = cfg.node_profiles.get(&o.name);
+                            let alias = profile
+                                .filter(|p| !p.display_name.is_empty())
+                                .map_or_else(|| o.base_alias.clone(), |p| p.display_name.clone());
+                            if !alias.is_empty() {
+                                o.alias = alias;
+                            }
+                            o.group = profile
+                                .and_then(|p| cfg.display_group(&p.group))
+                                .map(|g| g.name.clone())
+                                .unwrap_or_default();
                             // 30s 下线
                             if o.latest_ts + cfg.offline_threshold < now {
                                 o.online4 = false;
@@ -303,16 +456,12 @@ impl StatsMgr {
                     }
                 }
 
-                resp.servers.sort_by(|a, b| {
-                    if a.weight != b.weight {
-                        return a.weight.cmp(&b.weight).reverse();
-                    }
-                    if a.pos != b.pos {
-                        return a.pos.cmp(&b.pos);
-                    }
-                    // same group
-                    a.alias.cmp(&b.alias)
-                });
+                resp.servers.sort_by(|a, b| display_cmp(cfg, a, b));
+
+                if latest_registry_save + 30 < now {
+                    latest_registry_save = now;
+                    crate::admin::nodes::save_if_dirty();
+                }
 
                 // last_network_in/out save /60s
                 if latest_save_ts + SAVE_INTERVAL < now {
