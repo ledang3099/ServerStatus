@@ -9,12 +9,12 @@
         <p>{{ server.type }}</p>
       </div>
       <div class="ui tiny progress success">
-        <div class="bar" :style="{width: getStatus ? `${getRAMStatus.toString()}%` : '0%'}">
+        <div class="bar" :style="{width: getStatus ? barWidth(getRAMStatus) : '0%'}">
         </div>
       </div>
       <div class="card-content">
-        <p>Network: {{ `${tableRowByteConvert(server.network_rx)} | ${tableRowByteConvert(server.network_tx)}` }}</p>
-        <p>负载状态: {{ typeof server.load_5 !== 'undefined' ? server.load_5 : 'Offline' }}</p>
+        <p>Network: {{ getStatus ? `${tableRowByteConvert(server.network_rx)} | ${tableRowByteConvert(server.network_tx)}` : '–' }}</p>
+        <p>负载状态: {{ getStatus ? fixed(server.load_5) : 'Offline' }}</p>
       </div>
     </div>
   </div>
@@ -34,10 +34,12 @@ export default defineComponent({
     }
   },
   setup(props) {
-    const { getStatus, getRAMStatus, tableRowByteConvert } = useStatus(props);
+    const { getStatus, getRAMStatus, tableRowByteConvert, barWidth, fixed } = useStatus(props);
     return {
       getStatus,
       getRAMStatus,
+      barWidth,
+      fixed,
       tableRowByteConvert
     };
   }

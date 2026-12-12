@@ -26,7 +26,15 @@
 - `client/src/sys_info.rs`：组注册身份混入 machine-id 与随机数，避免克隆机或同主机名机器冲突；身份文件仍持久复用。
 - `systemd/*.service`：等待网络就绪，异常退出后 5 秒重启。
 - `config.toml`、`Dockerfile`、`docker-compose.yml`、`scripts/gen_certs.sh`：示例域名改为 example.com，容器以可写目录挂载配置。
-- `config.toml`：示例节点、组和 Webhook 的弱口令（`pp`、`p1`–`p4`、`p`）替换为每项不同的随机口令，并注明部署时须自行更换。
+- `config.toml`：不再含任何启用的示例节点、注册组或口令（示例改为注释和占位符）。首次启动时若既无静态节点也无注册组，服务端创建注册组 `default` 并为本次部署生成 128 位随机通讯密钥；已有部署的节点和口令不变。
+- `client/src/status.rs`：三条测速线路各自在线程内解析和测量，解析失败、超时或无地址时显示 100% 丢包并按 5 s–5 min 退避重试，恢复后续测，不再因 `unwrap` 使进程退出；启动连通性探测限时 3 秒，探测不可用时按上报地址的地址族判定在线。
+- `client/src/main.rs`：http 上报不再依赖系统 CA 证书（https 仍校验）。
+- `server/src/admin/store.rs`、`nodes.rs`、`mod.rs`、`stats.rs`：配置、备份、临时文件、节点登记、统计快照与初始密码从创建起为 0600，启动时收紧旧版本留下的宽权限文件；`systemd/stat_server.service` 增加 `UMask=0077`，容器启动时 `umask 077`。
+- `server/src/admin/api.rs`、`install.rs`、`web/admin/admin.js`：安装页「重新生成密钥」；对外地址可同步修改本机监听端口，端口不一致或监听端口待重启时提示。
+- `server/src/assets.rs`、`server/build.rs`：内嵌静态文件带 ETag 与 `Cache-Control: no-cache`，`web/` 变化时重新嵌入。
+- `web/static/js/main.32884401.js`、`themes-src/hotaru/src/components/*`：缺少指标或分母为零时显示“—”，真实 0 显示 0%，不再出现 NaN% 或缺失时显示 100%；Hotaru 离线节点不再显示旧数值。
+- `web/jinja/client-init.jinja.sh`：http/grpc 上报时 `ca-certificates` 安装失败只警告、不中断安装。
+- `scripts/build/release.sh`：服务端包成员名不带 `./` 前缀，包内 `config.toml` 为 0600。
 - 各 `Cargo.toml`：移除上游作者、主页与仓库元数据。
 
 被修改的源文件在文件头或修改处注明 “Modified in this fork”。

@@ -264,6 +264,12 @@ fn http_report(args: &Args, stat_base: &mut StatRequest) -> Result<()> {
         http_client_builder = http_client_builder.proxy(proxy);
     }
 
+    // Plain-HTTP reports need no certificate store: skip the platform verifier, which refuses
+    // to build without system CA certificates (minimal images, failed apt). https keeps it.
+    let needs_tls = args.addr.starts_with("https://") || args.proxy.starts_with("https://");
+    if !needs_tls {
+        http_client_builder = http_client_builder.tls_certs_only(Vec::new());
+    }
     let http_client = http_client_builder.build()?;
     loop {
         let stat_rt = sample_all(args, stat_base);

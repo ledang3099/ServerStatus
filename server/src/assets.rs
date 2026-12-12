@@ -72,11 +72,22 @@ pub async fn admin_index_handler() -> Response {
 }
 
 pub fn static_handler(uri: &Uri) -> impl IntoResponse {
-    let path = uri.path().to_string();
-    StaticFile(path)
+    StaticFile(uri.path().to_string(), None)
 }
 
-pub struct StaticFile<T>(pub T);
+/// Like `static_handler`, answering `304 Not Modified` when `If-None-Match` matches.
+pub fn static_handler_cond(uri: &Uri, headers: &axum::http::HeaderMap) -> impl IntoResponse {
+    let inm = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_string);
+    StaticFile(uri.path().to_string(), inm)
+}
+
+fn etag_of(f: &rust_embed::EmbeddedFile) -> String {
+    let h = f.metadata.sha256_hash();
+    format!("\"{}\"", h[..12].iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+/// Path of an embedded file and the request's `If-None-Match`, if any.
+pub struct StaticFile<T>(pub T, pub Option<String>);
 
 impl<T> IntoResponse for StaticFile<T>
 where
@@ -91,7 +102,21 @@ where
         match Asset::get(path.as_str()) {
             Some(content) => {
                 let mime = mime_guess::from_path(&path).first_or_octet_stream();
-                ([(header::CONTENT_TYPE, mime.as_ref())], content.data).into_response()
+                let etag = etag_of(&content);
+                if self.1.as_deref() == Some(etag.as_str()) {
+                    return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+                }
+                // Embedded files can change under the same name between releases (patched
+                // bundles, admin scripts): always revalidate, the ETag keeps that cheap.
+                (
+                    [
+                        (header::CONTENT_TYPE, mime.as_ref().to_string()),
+                        (header::CACHE_CONTROL, "no-cache".to_string()),
+                        (header::ETAG, etag),
+                    ],
+                    content.data,
+                )
+                    .into_response()
             }
             None => (StatusCode::NOT_FOUND, "404").into_response(),
         }

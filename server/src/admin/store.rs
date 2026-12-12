@@ -27,12 +27,53 @@ static STORE: OnceCell<ConfigStore> = OnceCell::new();
 
 pub fn init(path: &str, env_mode: bool, loaded_content: &str) {
     let abs = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-    let _ = STORE.set(ConfigStore {
+    let st = ConfigStore {
         path: abs,
         env_mode,
         lock: Mutex::new(()),
         running_version: Mutex::new(version_of(loaded_content)),
-    });
+    };
+    if !env_mode {
+        st.tighten_permissions();
+    }
+    let _ = STORE.set(st);
+}
+
+/// Create (or truncate) a file readable and writable by its owner only — from the moment it
+/// exists, so its content is never visible to other local users, whatever the umask is.
+pub fn create_private(path: &Path) -> std::io::Result<fs::File> {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let f = o.open(path)?;
+    // an existing file keeps its old mode on open: narrow it as well
+    restrict(path);
+    Ok(f)
+}
+
+/// chmod 0600 when group/other have any access; returns true when it changed something.
+pub fn restrict(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(m) = fs::metadata(path) {
+            if m.is_file() && m.permissions().mode() & 0o077 != 0 {
+                return fs::set_permissions(path, fs::Permissions::from_mode(0o600)).is_ok();
+            }
+        }
+    }
+    let _ = path;
+    false
+}
+
+pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let mut f = create_private(path)?;
+    f.write_all(data)?;
+    f.sync_all()
 }
 
 pub fn store() -> &'static ConfigStore {
@@ -176,16 +217,13 @@ impl ConfigStore {
             self.path.file_name().and_then(|s| s.to_str()).unwrap_or("config.toml")
         );
         let dst = self.path.with_file_name(name);
-        fs::write(&dst, content)?;
-        if let Ok(meta) = fs::metadata(&self.path) {
-            let _ = fs::set_permissions(&dst, meta.permissions());
-        }
+        write_private(&dst, content.as_bytes())?;
         self.prune_backups();
         Ok(dst)
     }
 
-    fn prune_backups(&self) {
-        let Some(dir) = self.path.parent() else { return };
+    fn backup_files(&self) -> Vec<PathBuf> {
+        let Some(dir) = self.path.parent() else { return vec![] };
         let prefix = format!(
             "{}.bak-",
             self.path.file_name().and_then(|s| s.to_str()).unwrap_or("config.toml")
@@ -198,6 +236,26 @@ impl ConfigStore {
             })
             .unwrap_or_default();
         list.sort();
+        list
+    }
+
+    /// Config and backups (which may hold secrets, and for configs migrated from an old version
+    /// the plaintext admin password) are for the service account only. Narrow files left
+    /// group/world-readable by earlier versions or by a manual copy.
+    fn tighten_permissions(&self) {
+        let mut fixed = vec![];
+        for p in std::iter::once(self.path.clone()).chain(self.backup_files()) {
+            if restrict(&p) {
+                fixed.push(p.display().to_string());
+            }
+        }
+        if !fixed.is_empty() {
+            eprintln!("🔒 已将 {} 个配置/备份文件的权限收紧为 0600: {}", fixed.len(), fixed.join(", "));
+        }
+    }
+
+    fn prune_backups(&self) {
+        let mut list = self.backup_files();
         while list.len() > MAX_BACKUPS {
             let p = list.remove(0);
             let _ = fs::remove_file(p);
@@ -212,11 +270,9 @@ impl ConfigStore {
             std::process::id()
         ));
         let res = (|| -> Result<()> {
-            let mut f = fs::File::create(&tmp)?;
-            f.write_all(content.as_bytes())?;
-            f.sync_all()?;
+            // 0600 from creation; the old file's wider mode is deliberately not copied
+            write_private(&tmp, content.as_bytes())?;
             if let Ok(meta) = fs::metadata(&self.path) {
-                fs::set_permissions(&tmp, meta.permissions())?;
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::MetadataExt;
@@ -459,6 +515,39 @@ pub fn set_table_array(doc: &mut DocumentMut, path: &[String], items: &[Json]) -
     Ok(())
 }
 
+/// Set `key` on the element of the array of tables `array` whose `id_key` equals `id`
+/// (inline `[{..}]` or `[[..]]`). Comments and other keys of that element are kept.
+pub fn set_in_table_array(
+    doc: &mut DocumentMut,
+    array: &str,
+    id_key: &str,
+    id: &str,
+    key: &str,
+    v: &Json,
+) -> std::result::Result<(), String> {
+    let matches = |t: &dyn TableLike| t.get(id_key).and_then(|x| x.as_str()) == Some(id);
+    match doc.get_mut(array) {
+        Some(Item::Value(Value::Array(arr))) => {
+            for el in arr.iter_mut() {
+                if let Some(t) = el.as_inline_table_mut() {
+                    if matches(t) {
+                        return set_in(t, key, v);
+                    }
+                }
+            }
+        }
+        Some(Item::ArrayOfTables(aot)) => {
+            for t in aot.iter_mut() {
+                if matches(t) {
+                    return set_in(t, key, v);
+                }
+            }
+        }
+        _ => {}
+    }
+    Err(format!("`{array}` 中没有 {id_key} = \"{id}\""))
+}
+
 /// Read-only view of the file for the admin UI: parsed as data, secrets replaced by markers.
 pub fn masked_json(content: &str) -> Result<Json> {
     let t: toml::Table = toml::from_str(content)?;
@@ -577,6 +666,18 @@ mod tests {
         assert_eq!(r[0]["headers"]["x"].as_str(), Some("y"));
         assert_eq!(r[1]["script"].as_str(), Some("a\nb\n"));
         assert!(out.contains("# generic"));
+    }
+
+    #[test]
+    fn set_field_in_table_array() {
+        let mut doc: DocumentMut = "hosts_group = [\n  {gid = \"a\", password = \"x\"}, # keep\n  {gid = \"b\", password = \"y\"},\n]\n".parse().unwrap();
+        set_in_table_array(&mut doc, "hosts_group", "gid", "b", "password", &json!("z")).unwrap();
+        let s = doc.to_string();
+        assert!(s.contains("password = \"x\"}, # keep") && s.contains("password = \"z\""), "{s}");
+        assert!(set_in_table_array(&mut doc, "hosts_group", "gid", "c", "password", &json!("z")).is_err());
+        let mut doc: DocumentMut = "[[hosts_group]]\ngid = \"a\"\npassword = \"x\"\n".parse().unwrap();
+        set_in_table_array(&mut doc, "hosts_group", "gid", "a", "password", &json!("n")).unwrap();
+        assert!(doc.to_string().contains("password = \"n\""));
     }
 
     #[test]

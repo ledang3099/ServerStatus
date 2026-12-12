@@ -7,6 +7,8 @@ After=network.target
 #User=nobody
 #Group=nobody
 Environment="RUST_BACKTRACE=1"
+# config.toml, its backups and node data hold secrets: service account only
+UMask=0077
 WorkingDirectory=/opt/ServerStatus
 ExecStart=/opt/ServerStatus/stat_server -c /opt/ServerStatus/config.toml
 ExecReload=/bin/kill -HUP $MAINPID

@@ -263,27 +263,84 @@ pub fn start_cpu_percent_collect_t() {
 
 static ONLINE_IPV4: u8 = 1;
 static ONLINE_IPV6: u8 = 2;
+/// Upper bound for the startup connectivity probe, so a broken resolver for the probe hosts
+/// never delays the first report.
+const NETWORK_PROBE_BUDGET: Duration = Duration::from_secs(3);
+
+fn tcp_probe(probe_addr: &str) -> bool {
+    match probe_addr.to_socket_addrs().map(|mut it| it.next()) {
+        Ok(Some(addr)) => {
+            info!("{probe_addr} => {addr}");
+            let r = TcpStream::connect_timeout(&addr, Duration::from_millis(TIMEOUT_MS)).map(|s| s.shutdown(Shutdown::Both));
+            info!("{r:?}");
+            r.is_ok()
+        }
+        Ok(None) => false,
+        Err(e) => {
+            info!("{probe_addr} => {e}");
+            false
+        }
+    }
+}
+
+/// Address family the report target resolves to (`(v4, v6)`), used when the probe hosts are
+/// unreachable: the Client is evidently online on the family it reports over.
+fn report_family(report_addr: &str) -> (bool, bool) {
+    let rest = report_addr.split_once("://").map_or(report_addr, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let target = if hostport.starts_with('[') || hostport.matches(':').count() == 1 {
+        hostport.to_string()
+    } else {
+        format!("{hostport}:80")
+    };
+    match target.to_socket_addrs().map(|mut it| it.next()) {
+        Ok(Some(a)) => (a.is_ipv4(), a.is_ipv6()),
+        _ => (true, false),
+    }
+}
+
 pub fn get_network(args: &Args) -> (bool, bool) {
     let mut network: [bool; 2] = [(args.online & ONLINE_IPV4) != 0, (args.online & ONLINE_IPV6) != 0];
     if network.iter().any(|&x| x) {
         return network.into();
     }
-    let addrs = vec![&args.ipv4_address, &args.ipv6_address];
-    for (idx, probe_addr) in addrs.into_iter().enumerate() {
-        let _ = probe_addr.to_socket_addrs().map(|mut iter| {
-            if let Some(addr) = iter.next() {
-                info!("{probe_addr} => {addr}");
-
-                let r = TcpStream::connect_timeout(&addr, Duration::from_millis(TIMEOUT_MS)).map(|s| {
-                    network[idx] = true;
-                    s.shutdown(Shutdown::Both)
-                });
-
-                info!("{r:?}");
-            }
+    // Probe both families in parallel, each in its own thread, and stop waiting at the budget:
+    // a resolver that times out for the probe hosts only leaves that family unknown.
+    let (tx, rx) = std::sync::mpsc::channel();
+    for (idx, probe_addr) in [args.ipv4_address.clone(), args.ipv6_address.clone()].into_iter().enumerate() {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send((idx, tcp_probe(&probe_addr)));
         });
     }
-
+    let report_addr = args.addr.clone();
+    thread::spawn(move || {
+        let _ = tx.send((2, {
+            let (v4, v6) = report_family(&report_addr);
+            v4 || !v6
+        }));
+    });
+    let mut report_v4: Option<bool> = None;
+    let deadline = Instant::now() + NETWORK_PROBE_BUDGET;
+    let mut got = 0;
+    while got < 3 {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
+        match rx.recv_timeout(left) {
+            Ok((2, v4)) => report_v4 = Some(v4),
+            Ok((i, ok)) => network[i] |= ok,
+            Err(_) => break,
+        }
+        got += 1;
+        if network.iter().any(|&x| x) && got >= 2 {
+            break;
+        }
+    }
+    if !network.iter().any(|&x| x) {
+        let v4 = report_v4.unwrap_or(true);
+        warn!("connectivity probes unavailable, assuming {} from the report address", if v4 { "ipv4" } else { "ipv6" });
+        network = [v4, !v4];
+    }
     network.into()
 }
 
@@ -294,51 +351,100 @@ pub struct PingData {
     pub ping_time: u32,
 }
 
+/// Retry delays while a probe line has no usable address (DNS failure, timeout, no record).
+const RESOLVE_BACKOFF_S: [u64; 6] = [5, 10, 30, 60, 120, 300];
+/// Re-resolve a working line now and then (addresses change) and after a run of failures.
+const RERESOLVE_EVERY: Duration = Duration::from_secs(600);
+const RERESOLVE_AFTER_FAILS: u32 = 30;
+
+/// One probe line (CU/CT/CM). Runs entirely in its own thread: name resolution happens there,
+/// so a failing or hanging resolver for one line never affects the others or the reports.
+/// While a line has no address it reports 100% loss and 0 ms, and keeps retrying with backoff.
 fn start_ping_collect_t(data: &Arc<Mutex<PingData>>) {
-    let mut package_list: LinkedList<i32> = LinkedList::new();
-    let mut package_lost: u32 = 0;
-    let pt = &*data.lock().unwrap();
-    let addr = pt
-        .probe_uri
-        .to_socket_addrs()
-        .unwrap()
-        .next()
-        .expect("can't get addr info");
-    info!("{} => {:?}", pt.probe_uri, addr);
-
+    let probe_uri = data.lock().map(|d| d.probe_uri.clone()).unwrap_or_default();
     let ping_data = data.clone();
-    thread::spawn(move || loop {
-        if package_list.len() > 100 && package_list.pop_front().unwrap() == 0 {
-            package_lost -= 1;
-        }
-
-        let instant = Instant::now();
-        match TcpStream::connect_timeout(&addr, Duration::from_millis(TIMEOUT_MS)) {
-            Ok(s) => {
-                let _ = s.shutdown(Shutdown::Both);
-                package_list.push_back(1);
+    let line = probe_uri.clone();
+    let spawned = thread::Builder::new().name(format!("ping {line}")).spawn(move || {
+        let mut package_list: LinkedList<i32> = LinkedList::new();
+        let mut package_lost: u32 = 0;
+        let mut addr: Option<std::net::SocketAddr> = None;
+        let mut resolved_at = Instant::now();
+        let mut backoff = 0usize;
+        let mut fails_in_row = 0u32;
+        loop {
+            if addr.is_none() || resolved_at.elapsed() > RERESOLVE_EVERY || fails_in_row >= RERESOLVE_AFTER_FAILS {
+                let had = addr.is_some();
+                match probe_uri.to_socket_addrs().map(|mut it| it.next()) {
+                    Ok(Some(a)) => {
+                        if addr != Some(a) {
+                            info!("{probe_uri} => {a:?}");
+                        }
+                        addr = Some(a);
+                        backoff = 0;
+                    }
+                    other => {
+                        let why = match other {
+                            Err(e) => e.to_string(),
+                            _ => "no address".into(),
+                        };
+                        // keep a previously working address when only the refresh failed
+                        if !had {
+                            let delay = RESOLVE_BACKOFF_S[backoff.min(RESOLVE_BACKOFF_S.len() - 1)];
+                            warn!("probe {probe_uri} unavailable ({why}), retry in {delay}s");
+                            backoff += 1;
+                            if let Ok(mut o) = ping_data.lock() {
+                                o.lost_rate = 100;
+                                o.ping_time = 0;
+                            }
+                            package_list.clear();
+                            package_lost = 0;
+                            thread::sleep(Duration::from_secs(delay));
+                            continue;
+                        }
+                    }
+                }
+                resolved_at = Instant::now();
+                fails_in_row = 0;
             }
-            Err(e) => {
-                // error!("{:?}", e);
-                if e.kind() == ConnectionRefused {
+            let Some(target) = addr else { continue };
+
+            if package_list.len() > 100 && package_list.pop_front() == Some(0) {
+                package_lost = package_lost.saturating_sub(1);
+            }
+
+            let instant = Instant::now();
+            match TcpStream::connect_timeout(&target, Duration::from_millis(TIMEOUT_MS)) {
+                Ok(s) => {
+                    let _ = s.shutdown(Shutdown::Both);
                     package_list.push_back(1);
-                } else {
-                    package_lost += 1;
-                    package_list.push_back(0);
+                    fails_in_row = 0;
+                }
+                Err(e) => {
+                    if e.kind() == ConnectionRefused {
+                        package_list.push_back(1);
+                        fails_in_row = 0;
+                    } else {
+                        package_lost += 1;
+                        package_list.push_back(0);
+                        fails_in_row += 1;
+                    }
                 }
             }
-        }
-        let time_cost_ms = instant.elapsed().as_millis();
+            let time_cost_ms = instant.elapsed().as_millis();
 
-        if let Ok(mut o) = ping_data.lock() {
-            o.ping_time = u32::try_from(time_cost_ms).unwrap_or(u32::MAX);
-            if package_list.len() > 30 {
-                o.lost_rate = package_lost * 100 / u32::try_from(package_list.len()).unwrap_or(u32::MAX);
+            if let Ok(mut o) = ping_data.lock() {
+                o.ping_time = u32::try_from(time_cost_ms).unwrap_or(u32::MAX);
+                if package_list.len() > 30 {
+                    o.lost_rate = package_lost * 100 / u32::try_from(package_list.len()).unwrap_or(u32::MAX);
+                }
             }
-        }
 
-        thread::sleep(Duration::from_millis(SAMPLE_PERIOD));
+            thread::sleep(Duration::from_millis(SAMPLE_PERIOD));
+        }
     });
+    if let Err(e) = spawned {
+        error!("cannot start probe thread for {line}: {e}");
+    }
 }
 
 pub static G_PING_10010: OnceCell<Arc<Mutex<PingData>>> = OnceCell::new();

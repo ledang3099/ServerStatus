@@ -43,12 +43,16 @@ for arch in $ARCHES; do
   s="$STAGE/server-$arch"
   mkdir -p "$s/dist"
   install -m 0755 "target/$target/release/stat_server" "$s/stat_server"
-  cp config.toml "$s/config.toml"
+  install -m 0600 config.toml "$s/config.toml"   # extracted as 0600: service account only
   cp systemd/stat_server.service "$s/"
   cp LICENSE NOTICE CHANGES.md THIRD_PARTY_NOTICES.md "$s/"
   cp docs/部署与运维.md "$s/README.md"
   cp "$OUT"/stat_client-*.tar.gz "$s/dist/"
-  tar -C "$s" --sort=name --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_server-$target.tar.gz" .
+  # explicit member names (no "./" prefix, no entry for the directory itself), so that
+  # `tar xzf <pkg> stat_server dist` selects members and extracting never touches the
+  # permissions of the target directory
+  tar -C "$s" --sort=name --owner=0 --group=0 --mtime='2026-01-01' -czf "$OUT/stat_server-$target.tar.gz" \
+    stat_server config.toml stat_server.service LICENSE NOTICE CHANGES.md THIRD_PARTY_NOTICES.md README.md dist
 done
 
 (cd "$OUT" && sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS)

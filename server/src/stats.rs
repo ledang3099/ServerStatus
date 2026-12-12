@@ -467,7 +467,7 @@ impl StatsMgr {
                 if latest_save_ts + SAVE_INTERVAL < now {
                     latest_save_ts = now;
                     if !resp.servers.is_empty() {
-                        if let Ok(mut file) = File::create("stats.json") {
+                        if let Ok(mut file) = crate::admin::store::create_private(std::path::Path::new("stats.json")) {
                             file.write_all(serde_json::to_string(&resp).unwrap().as_bytes());
                             file.flush();
                             trace!("save stats.json succ!");

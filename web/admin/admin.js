@@ -453,9 +453,10 @@
       d.hosts.length ? h('optgroup', { label: '静态节点（单机）' }, d.hosts.map((n) => h('option', { value: 'host:' + n, selected: target === 'host:' + n ? 'selected' : null }, n))) : null);
     const isGroup = target.startsWith('group:');
     const c = d.commands;
+    const rotateBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => rotateKey(target.slice('group:'.length)) }, '重新生成密钥');
     const src = (s) => (s === 'config' ? h('span', { class: 'tag now', text: '已配置' }) : h('span', { class: 'tag restart', text: '按当前访问地址推导' }));
 
-    wrap.replaceChildren(
+    wrap.replaceChildren(...[
       !d.groups.length && !d.hosts.length ? h('div', { class: 'banner warn' }, '还没有注册组或静态节点。先到「配置 → 注册组模板」新建一个注册组。') : null,
       h('div', { class: 'card' },
         h('h2', { text: '1. 选择安装对象' }),
@@ -484,7 +485,22 @@
             h('li', { text: '命令包含注册组口令，请仅在可信渠道传递。' }),
             isGroup ? h('li', { text: '可用 pssh、ansible、云厂商批量命令等工具把同一条命令并行下发到几十台服务器；无需逐台修改。' }) : null,
             h('li', { text: '脚本会安装并启用 systemd 服务 stat_client（开机自启、异常自动重启），然后确认服务端已收到首次上报。' }),
-            h('li', { text: '重复执行同一命令是安全的：会升级 Client 并保留本机已有的节点身份。' }))) : h('p', { class: 'help', text: '请先选择安装对象。' })));
+            h('li', { text: '重复执行同一命令是安全的：会升级 Client 并保留本机已有的节点身份。' }))) : h('p', { class: 'help', text: '请先选择安装对象。' })),
+      isGroup ? h('div', { class: 'card' },
+        h('h2', { text: '通讯密钥' }),
+        h('p', { class: 'help', text: '安装命令中的 pass= 就是该注册组的通讯密钥（随机生成）。命令泄露时可重新生成：旧密钥立即失效，用旧密钥安装的 Client 会离线，在这些机器上执行新命令即可恢复，节点身份不变。' }),
+        h('div', { class: 'actions' }, rotateBtn)) : null].filter(Boolean));
+  }
+
+  async function rotateKey(gid) {
+    if (!(await confirmBox('重新生成通讯密钥',
+      `为注册组「${gid}」生成新的随机密钥？旧安装命令立即失效，已用旧密钥安装的 Client 将无法上报（显示离线），需要在这些机器上重新执行新命令。`,
+      '重新生成', true))) return;
+    try {
+      await api('POST', 'install/rotate', { gid });
+      toast('已生成新密钥，请复制新的安装命令');
+      await pageInstall();
+    } catch (e) { toast(e.message, true); }
   }
 
   // ------------------------------------------------------------------ addr
@@ -496,6 +512,8 @@
     const hasUrl = !!d.server_url;
     let mode = hasUrl ? 'explicit' : 'auto';
     let changeScheme = !hasUrl;
+    const portOf = (a) => { const m = /:(\d+)$/.exec(a || ''); return m ? Number(m[1]) : null; };
+    const syncBox = h('input', { type: 'checkbox' });
 
     const scheme = h('select', {}, ['http', 'https', 'grpc', 'grpcs'].map((s) => h('option', { value: s, selected: p && p.scheme === s ? 'selected' : null }, s)));
     const domain = h('input', { type: 'text', value: p ? p.domain : '', placeholder: 'probe.example.com 或 203.0.113.10' });
@@ -528,7 +546,30 @@
       }
       return '';
     }
+    function curScheme() { return (!changeScheme && hasUrl) ? p.scheme : scheme.value; }
+    function listenFor(sc) { return sc === 'http' ? ['http_addr', d.http_addr] : (sc === 'grpc' || sc === 'grpcs') ? ['grpc_addr', d.grpc_addr] : null; }
+    function refreshListen() {
+      const sc = curScheme();
+      const l = listenFor(sc);
+      const want = port.value ? Number(port.value) : defaultPort(sc);
+      listenRow.classList.toggle('hidden', mode !== 'explicit');
+      if (!l) {
+        syncLabel.classList.add('hidden');
+        listenHint.textContent = 'https 由反向代理（Nginx、Caddy 等）提供证书，并转发到本机 HTTP 端口 ' + d.http_addr + '；本机监听端口无需修改。';
+        listenHint.className = 'help';
+        return;
+      }
+      syncLabel.classList.remove('hidden');
+      syncText.textContent = `同时把本机监听端口 ${l[0]} 改为 ${want}（${l[1]} → ${l[1].replace(/:\d+$/, ':' + want)}，重启服务端后生效）`;
+      const same = portOf(l[1]) === want;
+      syncBox.disabled = same;
+      if (same) syncBox.checked = false;
+      listenHint.className = same || syncBox.checked ? 'help' : 'banner warn';
+      listenHint.textContent = same ? `对外端口与本机监听端口一致（${l[0]} = ${l[1]}）。`
+        : syncBox.checked ? '' : `对外端口 ${want} 与本机监听端口 ${l[1]} 不一致。只有在前面有反向代理或端口转发（如 ${want} → ${portOf(l[1])}）时才能这样配置，否则 Client 会连不上；没有的话请勾选上面的选项。`;
+    }
     function refresh() {
+      refreshListen();
       preview.textContent = compose();
       panelPreview.textContent = (panel.value.trim() || d.resolved.panel_url).replace(/\/$/, '') + '/i?…';
       errBox.textContent = validate();
@@ -557,16 +598,22 @@
       h('div', { class: 'field' }, h('label', { class: 'lbl', text: '对外端口' }), port,
         h('div', { class: 'help', text: `可与本机监听端口不同（当前监听 HTTP ${d.http_addr}，gRPC ${d.grpc_addr}）。留空使用协议默认端口。` })),
       pathRow);
+    const syncText = h('span');
+    const syncLabel = h('label', { class: 'check' }, syncBox, syncText);
+    const listenHint = h('div', { class: 'help' });
+    const listenRow = h('div', { class: 'mt' }, syncLabel, listenHint);
+    syncBox.addEventListener('change', refresh);
 
     const save = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
       const v = validate();
       if (v) { errBox.textContent = v; return; }
       save.disabled = true;
       try {
-        const body = { version: d.version, mode, domain: domain.value.trim(), port: port.value ? Number(port.value) : null, panel_url: panel.value.trim() };
+        const sync = mode === 'explicit' && syncBox.checked && !syncBox.disabled;
+        const body = { version: d.version, mode, domain: domain.value.trim(), port: port.value ? Number(port.value) : (sync ? defaultPort(curScheme()) : null), panel_url: panel.value.trim(), sync_listen: sync };
         if (mode === 'explicit' && changeScheme) { body.scheme = scheme.value; body.path = scheme.value.startsWith('http') ? (path.value || '/report') : ''; }
         const r = await api('POST', 'addr', body);
-        toast('已保存。之后生成的安装命令使用新地址：' + (r.server_url || '自动推导'));
+        toast('已保存。之后生成的安装命令使用新地址：' + (r.server_url || '自动推导') + (r.restart_pending && r.restart_pending.length ? '；监听端口重启服务端后生效' : ''));
         await pageAddr();
       } catch (e) {
         errBox.textContent = e.message;
@@ -574,12 +621,16 @@
       } finally { save.disabled = false; }
     } }, '保存');
 
-    wrap.replaceChildren(
+    const pend = (d.restart_pending || []).filter((x) => x.field === 'http_addr' || x.field === 'grpc_addr');
+    wrap.replaceChildren(...[
+      pend.length ? h('div', { class: 'banner warn' }, '监听端口已保存但尚未生效，请重启服务端（systemctl restart stat_server，Docker 用 docker restart）后再复制安装命令：',
+        pend.map((x) => h('div', { class: 'mono', text: `${x.field}: 当前运行 ${x.running} → 已保存 ${x.saved}` }))) : null,
       h('div', { class: 'banner info' }, '这里配置的是 Client 一键安装后实际访问的地址。修改只影响此后执行的安装命令；已安装的 Client 需重新执行安装命令才会使用新地址。'),
       h('div', { class: 'card' },
         h('h2', { text: 'Client 上报地址（server_url）' }),
         h('div', { class: 'actions' }, radio('explicit', '指定域名和端口'), radio('auto', '自动推导（按 Client 访问安装入口的地址生成 http(s)://域名/report）')),
         explicitBox,
+        listenRow,
         h('div', { class: 'mt' }, '最终上报地址预览：', preview)),
       h('div', { class: 'card' },
         h('h2', { text: '安装入口地址（[web] panel_url）' }),
@@ -587,7 +638,7 @@
           h('div', { class: 'help', text: '目标机器下载安装脚本和 Client 包所用的地址，即本后台/状态页的公网地址。可与上报地址不同（例如上报走 gRPC 端口）。' })),
         h('div', { class: 'mt' }, '安装入口预览：', panelPreview)),
       errBox,
-      h('div', { class: 'actions' }, save, h('a', { class: 'btn', href: '#/install' }, '去生成安装命令 →')));
+      h('div', { class: 'actions' }, save, h('a', { class: 'btn', href: '#/install' }, '去生成安装命令 →'))].filter(Boolean));
     refresh();
   }
 

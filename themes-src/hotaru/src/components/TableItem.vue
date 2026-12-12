@@ -10,7 +10,7 @@
     <td>{{ server.type }}</td>
     <td>{{ server.location }}</td>
     <td>{{ server.uptime || '–' }}</td>
-    <td>{{ getStatus ? server.load_5 : '-' }}</td>
+    <td>{{ getStatus ? fixed(server.load_5) : '-' }}</td>
     <td>{{
         getStatus ? `${tableRowByteConvert(server.network_rx)} | ${tableRowByteConvert(server.network_tx)}` : '–'
       }}
@@ -21,22 +21,22 @@
     </td>
     <td>
       <div class="ui progress" :class="getProcessBarStatus(getCpuStatus)">
-        <div class="bar" :style="{'width': `${getCpuStatus.toString()}%`}">
-          {{ getStatus ? `${getCpuStatus.toString()}%` : '维护中' }}
+        <div class="bar" :style="{'width': getStatus ? barWidth(getCpuStatus) : '0%'}">
+          {{ getStatus ? pctText(getCpuStatus) : '维护中' }}
         </div>
       </div>
     </td>
     <td>
       <div class="ui progress" :class="getProcessBarStatus(getRAMStatus)">
-        <div class="bar" :style="{'width': `${getRAMStatus.toString()}%`}">
-          {{ getStatus ? `${getRAMStatus.toString()}%` : '维护中' }}
+        <div class="bar" :style="{'width': getStatus ? barWidth(getRAMStatus) : '0%'}">
+          {{ getStatus ? pctText(getRAMStatus) : '维护中' }}
         </div>
       </div>
     </td>
     <td>
       <div class="ui progress" :class="getProcessBarStatus(getHDDStatus)">
-        <div class="bar" :style="{'width': `${getHDDStatus.toString()}%`}">
-          {{ getStatus ? `${getHDDStatus.toString()}%` : '维护中' }}
+        <div class="bar" :style="{'width': getStatus ? barWidth(getHDDStatus) : '0%'}">
+          {{ getStatus ? pctText(getHDDStatus) : '维护中' }}
         </div>
       </div>
     </td>

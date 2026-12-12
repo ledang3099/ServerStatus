@@ -67,26 +67,41 @@ check_env() {
     fi
 }
 
+pkg_install() {
+    if check_cmd apt-get; then
+        DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" >/dev/null 2>&1
+    elif check_cmd apk; then
+        apk add --no-cache "$@" >/dev/null 2>&1
+    elif check_cmd yum; then
+        yum install -y "$@" >/dev/null 2>&1
+    else
+        return 127
+    fi
+}
+
 install_deps() {
     local need=""
     check_cmd tar || need="$need tar"
     check_cmd sha256sum || need="$need coreutils"
-    # the client verifies TLS with the system CA bundle and refuses to start without one
-    [ -s /etc/ssl/certs/ca-certificates.crt ] || need="$need ca-certificates"
     if [ "${NEED_VNSTAT}" = "true" ]; then
         check_cmd vnstat || need="$need vnstat"
     fi
-    [ -z "$need" ] && return 0
-    say "安装依赖:${need}"
-    if check_cmd apt-get; then
-        DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null 2>&1 || err "依赖安装失败:${need}"
-    elif check_cmd apk; then
-        apk add --no-cache $need >/dev/null 2>&1 || err "依赖安装失败:${need}"
-    elif check_cmd yum; then
-        yum install -y $need >/dev/null 2>&1 || err "依赖安装失败:${need}"
-    else
-        err "未找到包管理器，请手动安装:${need}"
+    if [ -n "$need" ]; then
+        say "安装依赖:${need}"
+        pkg_install $need || err "依赖安装失败:${need}，请手动安装后重试"
+    fi
+    # CA certificates: required only for https:// / grpcs:// reports (and for the optional
+    # geo lookup). A plain http/grpc install must not fail because the package mirror is
+    # unreachable, so a failed install is only a warning there.
+    if [ ! -s /etc/ssl/certs/ca-certificates.crt ]; then
+        say "安装依赖: ca-certificates"
+        if ! pkg_install ca-certificates; then
+            case "${REPORT_URL}" in
+                https://*|grpcs://*) err "ca-certificates 安装失败，${REPORT_URL%%://*} 上报需要系统 CA 证书" ;;
+                *) warn "ca-certificates 安装失败（软件源不可达？），继续安装：明文上报不需要证书，仅地理位置信息不可用" ;;
+            esac
+        fi
     fi
 }
 

@@ -346,6 +346,31 @@ pub fn packages() -> Vec<PackageInfo> {
         .collect()
 }
 
+/// The report URL must reach a port this server listens on, unless something (reverse proxy,
+/// NAT port forward) sits in between. Point out the common mistake of only changing the public
+/// port, and a listen port that was changed but not yet applied by a restart.
+fn listen_warnings(report_url: &str) -> Vec<String> {
+    let cfg = G_CONFIG.get().unwrap();
+    let u = super::api::parse_report_url(report_url);
+    let scheme = u["scheme"].as_str().unwrap_or_default();
+    let Some(key) = super::api::listen_key_for(scheme) else { return vec![] };
+    let port = u["port"].as_u64().unwrap_or(if scheme == "http" { 80 } else { 9394 });
+    let saved = if key == "http_addr" { &cfg.http_addr } else { &cfg.grpc_addr };
+    let running = super::runtime::boot().map_or(saved.as_str(), |b| if key == "http_addr" { b.http_addr.as_str() } else { b.grpc_addr.as_str() });
+    let port_of = |a: &str| a.rsplit_once(':').and_then(|(_, p)| p.parse::<u64>().ok());
+    let mut w = vec![];
+    if port_of(saved) != port_of(running) {
+        w.push(format!(
+            "{key} 已改为 {saved}，但服务端仍在监听 {running}：请先重启服务端（systemctl restart stat_server），再复制安装命令"
+        ));
+    } else if port_of(running) != Some(port) {
+        w.push(format!(
+            "上报端口 {port} 与服务端监听端口（{key} = {running}）不一致：若没有反向代理或端口转发，Client 将无法连接。可在「对外地址」勾选「同时修改本机监听端口」"
+        ));
+    }
+    w
+}
+
 /// Commands the admin copies. `target` is `group:<gid>` or `host:<name>`.
 pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, String> {
     let cfg = G_CONFIG.get().unwrap();
@@ -373,6 +398,11 @@ pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, 
         if u.contains("://localhost") || u.contains("://127.") || u.contains("://[::1]") {
             warnings.push(format!("{name}指向本机回环地址，其他服务器无法访问，请在「对外地址」中设置域名或公网 IP"));
         }
+    }
+    // a derived URL carries the port the admin reached us on, which already goes through any
+    // port mapping or proxy; only an explicitly configured address can miss the listener
+    if addrs.report_url_source == "config" {
+        warnings.extend(listen_warnings(&addrs.report_url));
     }
     if addrs.report_url_source == "derived" {
         warnings.push("上报地址未显式配置，当前按你访问后台所用的地址推导；建议在「对外地址」中设置".into());

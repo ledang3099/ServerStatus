@@ -292,6 +292,9 @@ pub struct AddrReq {
     path: Option<String>,
     #[serde(default)]
     panel_url: Option<String>,
+    /// Also move the matching listen address (http_addr or grpc_addr) to `port`.
+    #[serde(default)]
+    sync_listen: bool,
 }
 
 /// Replace only host and port of an existing URL; keep scheme, path, query.
@@ -315,7 +318,7 @@ pub fn replace_host_port(current: &str, domain: &str, port: Option<u16>) -> Resu
     Ok(out)
 }
 
-fn parse_report_url(u: &str) -> Json {
+pub(crate) fn parse_report_url(u: &str) -> Json {
     if u.is_empty() {
         return Json::Null;
     }
@@ -354,7 +357,27 @@ pub async fn get_addr(_s: AdminSession, uri: Uri, headers: HeaderMap) -> ApiResu
         "grpc_addr": cfg.grpc_addr,
         "http_addr": cfg.http_addr,
         "grpc_tls": cfg.grpc_tls,
+        "running": runtime::boot(),
+        "restart_pending": runtime::restart_pending(),
     }))
+}
+
+/// `0.0.0.0:8080` / `[::]:8080` with the port replaced.
+pub fn replace_listen_port(addr: &str, port: u16) -> String {
+    match addr.rsplit_once(':') {
+        Some((host, _)) => format!("{host}:{port}"),
+        None => format!("0.0.0.0:{port}"),
+    }
+}
+
+/// Which listen address a report URL scheme talks to; `None` for https (TLS is terminated by
+/// a reverse proxy in front of the plain HTTP listener).
+pub fn listen_key_for(scheme: &str) -> Option<&'static str> {
+    match scheme {
+        "http" => Some("http_addr"),
+        "grpc" | "grpcs" => Some("grpc_addr"),
+        _ => None,
+    }
 }
 
 pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> ApiResult {
@@ -395,6 +418,21 @@ pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> Ap
         }
         m => return Err(bad(format!("未知模式 {m}"))),
     };
+    let mut listen: Option<(&str, String)> = None;
+    if req.sync_listen {
+        let (Some(p), "explicit") = (port, req.mode.as_str()) else {
+            return Err(bad("同步监听端口需要指定域名和端口".into()));
+        };
+        let scheme = new_url.split_once("://").map_or("", |(s, _)| s);
+        let key = listen_key_for(scheme).ok_or_else(|| {
+            bad("https 上报地址应由反向代理（Nginx/Caddy 等）提供 TLS 并转发到本机 HTTP 端口，不能直接同步监听端口".into())
+        })?;
+        let (cur, other) = if key == "http_addr" { (&cfg.http_addr, &cfg.grpc_addr) } else { (&cfg.grpc_addr, &cfg.http_addr) };
+        if other.rsplit_once(':').and_then(|(_, x)| x.parse::<u16>().ok()) == Some(p) {
+            return Err(bad(format!("端口 {p} 已被另一个监听地址（{other}）使用")));
+        }
+        listen = Some((key, replace_listen_port(cur, p)));
+    }
     let panel = req.panel_url.map(|s| s.trim().trim_end_matches('/').to_string());
     let c = store::store()
         .commit(Some(&req.version), true, |doc| {
@@ -402,10 +440,13 @@ pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> Ap
             if let Some(p) = &panel {
                 store::set_path(doc, &["web".into(), "panel_url".into()], &json!(p))?;
             }
+            if let Some((k, v)) = &listen {
+                store::set_path(doc, &[(*k).to_string()], &json!(v))?;
+            }
             Ok(())
         })
         .map_err(commit_err)?;
-    ok(json!({ "ok": true, "version": c.version, "server_url": new_url }))
+    ok(json!({ "ok": true, "version": c.version, "server_url": new_url, "restart_pending": runtime::restart_pending() }))
 }
 
 // ---------------------------------------------------------------- nodes
@@ -672,6 +713,22 @@ pub async fn delete_group(_s: AdminSession, JsonBody(req): JsonBody<IdReq>) -> A
 }
 
 // ---------------------------------------------------------------- install
+
+#[derive(Deserialize)]
+pub struct RotateKeyReq {
+    gid: String,
+}
+
+/// New random communication key for a registration group. Takes effect at once: Clients still
+/// using the old key are rejected (HTTP 401) until the new install command is run on them,
+/// which keeps their node identity.
+pub async fn rotate_group_key(_s: AdminSession, JsonBody(req): JsonBody<RotateKeyReq>) -> ApiResult {
+    let key = super::new_group_key();
+    let c = store::store()
+        .commit(None, true, |doc| store::set_in_table_array(doc, "hosts_group", "gid", &req.gid, "password", &json!(key)))
+        .map_err(commit_err)?;
+    ok(json!({ "ok": true, "version": c.version }))
+}
 
 pub async fn install_info(
     _s: AdminSession,

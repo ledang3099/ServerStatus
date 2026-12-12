@@ -53,6 +53,7 @@ pub fn init(path: PathBuf) {
             }
             Err(e) => warn!("ignore invalid {}: {e}", path.display()),
         }
+        super::store::restrict(&path);
     }
     let _ = PATH.set(path);
 }
@@ -120,7 +121,7 @@ pub fn save_if_dirty() {
         serde_json::to_string_pretty(&reg.nodes.values().collect::<Vec<_>>()).unwrap_or_default()
     };
     let tmp = path.with_extension("json.tmp");
-    if fs::write(&tmp, data).and_then(|()| fs::rename(&tmp, path)).is_err() {
+    if super::store::write_private(&tmp, data.as_bytes()).and_then(|()| fs::rename(&tmp, path)).is_err() {
         warn!("save {} fail", path.display());
         REG.lock().unwrap().dirty = true;
     }

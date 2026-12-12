@@ -99,14 +99,15 @@ fn create_app_router() -> Router {
         .route("/admin/api/group", post(admin::api::save_group))
         .route("/admin/api/group/delete", post(admin::api::delete_group))
         .route("/admin/api/install", get(admin::api::install_info))
+        .route("/admin/api/install/rotate", post(admin::api::rotate_group_key))
         .route("/admin", get(assets::admin_index_handler))
         .route("/admin/", get(assets::admin_index_handler));
 
     public.merge(admin_api).fallback(fallback)
 }
 
-async fn fallback(uri: Uri) -> impl IntoResponse {
-    assets::static_handler(&uri)
+async fn fallback(uri: Uri, headers: axum::http::HeaderMap) -> impl IntoResponse {
+    assets::static_handler_cond(&uri, &headers)
 }
 
 /// Waits for Ctrl-C or SIGTERM to initiate graceful shutdown.

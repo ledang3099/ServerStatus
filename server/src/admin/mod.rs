@@ -55,18 +55,24 @@ pub fn bootstrap() {
     if cfg.jwt_secret.as_deref().is_none_or(str::is_empty) {
         edits.push(("jwt_secret", password::random_token(32)));
     }
-    if edits.is_empty() {
+    // Fresh install (no static node and no registration group): create the `default` group
+    // with a random key, so the install page has a working one-line command right away.
+    let default_group = (cfg.hosts.is_empty() && cfg.hosts_group.is_empty()).then(new_group_key);
+    if edits.is_empty() && default_group.is_none() {
         return;
     }
-
-    let st = store::store();
-    let res = st.commit(None, false, |doc| {
+    let apply = |doc: &mut toml_edit::DocumentMut| -> Result<(), String> {
         for (k, v) in &edits {
             store::set_path(doc, &[(*k).to_string()], &json!(v))?;
         }
+        if let Some(key) = &default_group {
+            store::set_table_array(doc, &["hosts_group".into()], &[json!({ "gid": DEFAULT_GROUP, "password": key })])?;
+        }
         Ok(())
-    });
-    match res {
+    };
+
+    let st = store::store();
+    match st.commit(None, false, &apply) {
         Ok(c) => {
             if migrated {
                 eprintln!(
@@ -78,17 +84,16 @@ pub fn bootstrap() {
         Err(e) => {
             eprintln!("⚠️  无法写回配置（{e}），本次运行在内存中使用生成的值");
             let (content, version) = st.read().unwrap_or_default();
-            if let Ok(mut c) = crate::config::parse(&content, false) {
-                for (k, v) in &edits {
-                    match *k {
-                        "admin_pass" => c.admin_pass = Some(v.clone()),
-                        "jwt_secret" => c.jwt_secret = Some(v.clone()),
-                        _ => {}
-                    }
+            let mut doc = content.parse::<toml_edit::DocumentMut>().unwrap_or_default();
+            if apply(&mut doc).is_ok() {
+                if let Ok(c) = crate::config::parse(&doc.to_string(), false) {
+                    runtime::publish(c, &version);
                 }
-                runtime::publish(c, &version);
             }
         }
+    }
+    if default_group.is_some() {
+        eprintln!("✨ 已创建注册组 `{DEFAULT_GROUP}`（随机通讯密钥），登录 /admin →「批量安装 Client」复制一键安装命令");
     }
 
     if let Some(p) = initial {
@@ -101,22 +106,15 @@ pub fn bootstrap() {
     }
 }
 
+pub const DEFAULT_GROUP: &str = "default";
+
+/// Communication key of a registration group: 32 hex chars (128 bit), URL- and shell-safe.
+pub fn new_group_key() -> String {
+    password::random_token(16)
+}
+
 fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        f.write_all(content.as_bytes())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, content)
-    }
+    store::write_private(path, content.as_bytes())
 }
 
 pub fn remove_initial_password_file() {

@@ -43,6 +43,8 @@ fn main() {
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/logs/HEAD");
     println!("cargo:rerun-if-changed=build.rs");
+    // web/ is embedded with rust-embed: re-embed when any page, theme or script changes
+    println!("cargo:rerun-if-changed=../web");
     let mut app_version = String::from(env!("CARGO_PKG_VERSION"));
     if let Some(commit_hash) = commit_hash() {
         app_version = format!(

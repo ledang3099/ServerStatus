@@ -15,4 +15,4 @@ COPY --from=builder /app/config.toml /usr/share/stat_server/config.toml
 WORKDIR /data
 VOLUME /data
 EXPOSE 8080 9394
-CMD ["sh", "-c", "test -f /data/config.toml || cp /usr/share/stat_server/config.toml /data/config.toml; exec stat_server -c /data/config.toml"]
+CMD ["sh", "-c", "umask 077; chmod 700 /data 2>/dev/null; test -f /data/config.toml || cp /usr/share/stat_server/config.toml /data/config.toml; exec stat_server -c /data/config.toml"]

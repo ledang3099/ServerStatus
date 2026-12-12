@@ -419,7 +419,10 @@ def a04(d):
     ok &= chk(c, not cfg3["restart_pending"], "重启后无待生效项")
     ok &= chk(c, "9395" in sh("docker", "logs", SRV, check=False) + subprocess.run(["docker", "logs", SRV], capture_output=True, text=True).stderr, "重启后 gRPC 监听 9395 生效")
     ok &= chk(c, cfg3["doc"]["tgbot"]["bot_token"] == {"__secret": True, "set": True} and cfg3["doc"]["email"]["password"] == {"__secret": True, "set": False}, "读回的敏感值仅显示“已设置/未设置”")
-    record("A04", "逐字段修改、多行模板、两个接收器与敏感值，重启读回", ok, c)
+    import glob, stat as st_
+    modes = {os.path.basename(f): oct(st_.S_IMODE(os.stat(f).st_mode)) for f in [cfg_path(d)] + sorted(glob.glob(cfg_path(d) + ".bak-*"))}
+    ok &= chk(c, len(modes) > 1 and all(m == "0o600" for m in modes.values()), f"后台保存后配置与 {len(modes) - 1} 份备份均为 0600（服务账号可读）：{sorted(set(modes.values()))}")
+    record("A04", "逐字段修改、多行模板、两个接收器与敏感值，重启读回，文件权限", ok, c)
 
 
 def a05(d):
