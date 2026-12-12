@@ -11,8 +11,19 @@
 
 ## 快速开始
 
+服务端一键安装（Linux + systemd，x86_64 / aarch64，root 执行）：
+
 ```bash
-# 服务端（Debian 13 amd64 示例，发布包见 dist/）
+curl -fsSL https://raw.githubusercontent.com/ledang3099/ServerStatus/main/install-server.sh | bash
+# 只有 wget 时：wget -qO- https://raw.githubusercontent.com/ledang3099/ServerStatus/main/install-server.sh | bash
+# 指定端口：... | bash -s -- --port 6001 --grpc-port 6002
+```
+
+脚本自动识别架构，从 GitHub Releases 下载发布包并按 `SHA256SUMS` 校验，安装到 `/opt/ServerStatus`（目录 0700、配置 0600），注册 systemd 并开机自启，最后打印后台地址和管理员初始密码。已安装时再执行同一命令即为升级：先备份到 `/root/ssr-backup-<时间>/`，保留配置与节点数据。`--pkg <本地包>` 离线安装，`--base-url <地址>` 使用自建镜像，`--uninstall`（加 `--purge` 同时删除数据）卸载；完整选项见脚本开头。
+
+手工安装（发布包见 dist/）：
+
+```bash
 mkdir -p /opt/ServerStatus && cd /opt/ServerStatus
 tar xzf stat_server-x86_64-unknown-linux-musl.tar.gz
 ./stat_server -c config.toml

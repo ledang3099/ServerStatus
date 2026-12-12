@@ -11,6 +11,7 @@
 
 ## 新增
 
+- `install-server.sh`：服务端一键安装/升级/卸载脚本（自动识别架构，下载后按 SHA256SUMS 校验；已部署时按第 4 节步骤备份后升级，保留配置）。与已移除的上游 `scripts/one-touch.sh` 无关，不引用任何上游托管地址；测试见 `scripts/test/install_server.sh`。
 - `server/src/admin/`：配置存储（toml_edit 保留注释与未知键；原子写入、备份、版本冲突检测、热载入）、管理员会话（argon2id、Cookie + CSRF、登录限速）、节点登记、对外地址与安装命令 API、下载与首报校验入口。
 - `web/admin/`：管理后台单页应用。
 - `web/jinja/client-init.jinja.sh`：重写的一键安装脚本（检查环境、校验 SHA-256、systemd、首次上报校验与故障诊断）。
