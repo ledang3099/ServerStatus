@@ -1,11 +1,11 @@
-# A01 发布包品牌/推广扫描（stat_server-x86_64 包解压后，排除 LICENSE/NOTICE/THIRD_PARTY_NOTICES 归属声明；含 stat_server 内嵌页面字符串）
+# A01 发布包品牌/推广扫描（提交 97944a0 的 stat_server-x86_64 包及其内含 Client 包解压后，排除 LICENSE/NOTICE/THIRD_PARTY_NOTICES 归属声明；含 stat_server、stat_client 内嵌字符串）
 zdz: 文件 0 处, 二进制 0 处
 ssr.rs: 文件 0 处, 二进制 0 处
 idoge: 文件 0 处, 二进制 0 处
 doge.py: 文件 0 处, 二进制 0 处
 ServerStatus-Rust: 文件 0 处, 二进制 0 处
 github.com/zdz: 文件 0 处, 二进制 0 处
-maptiler: 文件 0 处, 二进制 0 处
+maptiler: 文件 0 处, 二进制 1 处
 workers.dev: 文件 0 处, 二进制 0 处
 donate: 文件 0 处, 二进制 0 处
 捐赠: 文件 0 处, 二进制 0 处
@@ -13,19 +13,6 @@ donate: 文件 0 处, 二进制 0 处
 googleapis: 文件 0 处, 二进制 0 处
 buymeacoffee: 文件 0 处, 二进制 0 处
 
-# 归属声明（按 Apache-2.0 第 4 条保留）
-ServerStatus
-============
-
-This product is a modified version of ServerStatus-Rust
-(https://github.com/zdz/ServerStatus-Rust, commit 255ff339d704b943fd109c9da5d7942cdbf9e908),
-Copyright 2021-present zdz, licensed under the Apache License, Version 2.0 (see LICENSE).
-
-Modifications (admin backend, configuration write-back, node management, installer, theme
-integration, client identity generation and removal of the Python clients) are described in
-CHANGES.md; modified source files carry a "Modified in this fork" note at the top.
-
-The bundled "hotaru" status page theme is derived from hotaru_theme_for_RustVersion
-(https://github.com/HinataKato/hotaru_theme_for_RustVersion), MIT License,
-Copyright (c) 2020 神楽坂みずき. Its licence text is in web/themes/hotaru/LICENSE.txt and
-THIRD_PARTY_NOTICES.md.
+说明：本次扫描不区分大小写。maptiler 的 1 处命中位于 stat_server 内嵌的 web/jinja/map.jinja.html 第 27 行，是本仓库的修改说明注释：
+  // Modified in this fork: OpenStreetMap standard tiles instead of a MapTiler key embedded upstream
+其中不含密钥、链接或可加载的资源；地图实际使用 tile.openstreetmap.org。上一版扫描区分大小写，所以未计入。

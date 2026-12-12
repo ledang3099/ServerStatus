@@ -1,0 +1,149 @@
+{
+ "id": "A14",
+ "status": "通过",
+ "dns": "timeout",
+ "scheme": "grpc",
+ "count": 30,
+ "server": "stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)",
+ "details": [
+  "✔ 配置、备份和初始密码文件均为 0600",
+  "✔ 新部署无示例节点，只有首次启动生成的注册组 default，且为安装页默认对象",
+  "✔ 默认组命令使用 32 位随机密钥，不含 --disable-ping：wget -qO- \"http://probe.a14.test:8080/i?gid=default&pass=******&alias=$(hostname)\" | bash",
+  "✔ 故障模式：三个测速域名均解析失败（timeout）",
+  "✔ 上报域名 probe.a14.test 可解析",
+  "✔ 30/30 台安装命令退出码 0 并确认首次上报",
+  "✔ 后台列出 30 个在线动态节点（共 30 个，期望 30）",
+  "✔ 节点标识与各实例 .server_status_sys_id 一一对应，无重复（取得 30 个）",
+  "✔ 两台 dup-host 获得不同标识 bc5f6d0b… / 25b92bfd…",
+  "✔ 30 台 stat_client 均未发生重启（NRestarts：['0']）",
+  "✔ Client 使用默认测速线路，未加 --disable-ping 或逐机参数",
+  "✔ a14-n03 重跑同一命令：exit=0，身份保持 ea0108108268808e4e7f6e84f6ec7a67",
+  "✔ a14-n05 重启实例后 stat_client 自动启动，身份不变",
+  "✔ 重跑、重启后节点总数仍为 30，未重复建档",
+  "✔ 停服超过阈值后仅 a14-n09 离线（离线列表 ['bbbf3bf5b2ded06315b6819c93c8d519']）",
+  "✔ 其余 29 台持续更新（latest_ts 距最新 ≤5 秒）",
+  "✔ 测速线路不可用的节点显示 100% 丢包，内存等其他指标正常上报"
+ ],
+ "instances": {
+  "a14-n01": {
+   "hostname": "node-01",
+   "id": "c736f9b12bcbfa783d34828ca4af9300"
+  },
+  "a14-n02": {
+   "hostname": "node-02",
+   "id": "05b5251bebca45be47a6a9a967353c9d"
+  },
+  "a14-n03": {
+   "hostname": "node-03",
+   "id": "ea0108108268808e4e7f6e84f6ec7a67"
+  },
+  "a14-n04": {
+   "hostname": "node-04",
+   "id": "90f31bb178c5bd0fab6db82edad9c106"
+  },
+  "a14-n05": {
+   "hostname": "node-05",
+   "id": "30339280323df79d0354e969e77e60bf"
+  },
+  "a14-n06": {
+   "hostname": "node-06",
+   "id": "d851e223e859455dc5c15db99f21cd64"
+  },
+  "a14-n07": {
+   "hostname": "dup-host",
+   "id": "bc5f6d0bceee36b540ab5eab96c27bb9"
+  },
+  "a14-n08": {
+   "hostname": "dup-host",
+   "id": "25b92bfde86c8f50ee296e384e892d8d"
+  },
+  "a14-n09": {
+   "hostname": "node-09",
+   "id": "bbbf3bf5b2ded06315b6819c93c8d519"
+  },
+  "a14-n10": {
+   "hostname": "node-10",
+   "id": "33c47ef8462eaef7ec99a973ff9ed343"
+  },
+  "a14-n11": {
+   "hostname": "node-11",
+   "id": "d58fd4242e53e68acdea12051a26276f"
+  },
+  "a14-n12": {
+   "hostname": "node-12",
+   "id": "2bba31dc18abb87f7b68e47811464b6a"
+  },
+  "a14-n13": {
+   "hostname": "node-13",
+   "id": "855d9ff3697a0c4faf47d2f92865dfd3"
+  },
+  "a14-n14": {
+   "hostname": "node-14",
+   "id": "698ce67147fa9e843d474dc809cb0428"
+  },
+  "a14-n15": {
+   "hostname": "node-15",
+   "id": "15530724d8d963de23c107f1f12dbf23"
+  },
+  "a14-n16": {
+   "hostname": "node-16",
+   "id": "80be2972b91328ace1565765a4a9f24e"
+  },
+  "a14-n17": {
+   "hostname": "node-17",
+   "id": "f43b68c624ddcd18e6555d7b3a9f9415"
+  },
+  "a14-n18": {
+   "hostname": "node-18",
+   "id": "737e1d338e458acda8229a5cf472d8d3"
+  },
+  "a14-n19": {
+   "hostname": "node-19",
+   "id": "01a87d0dfe6f5b54a9997cfa962342b1"
+  },
+  "a14-n20": {
+   "hostname": "node-20",
+   "id": "086d274b9b7a64dbe3751b4aa7cf4da9"
+  },
+  "a14-n21": {
+   "hostname": "node-21",
+   "id": "28b01bfe63801faad3d6aad6b99aa269"
+  },
+  "a14-n22": {
+   "hostname": "node-22",
+   "id": "dce06c2b724fb1bdfa52036022a149b9"
+  },
+  "a14-n23": {
+   "hostname": "node-23",
+   "id": "8eb993b8e294cb95f75957fb94373131"
+  },
+  "a14-n24": {
+   "hostname": "node-24",
+   "id": "eb240bce931ebd357d280f0e7b75cc56"
+  },
+  "a14-n25": {
+   "hostname": "node-25",
+   "id": "68c1d47d89e47437ed26305d1886811f"
+  },
+  "a14-n26": {
+   "hostname": "node-26",
+   "id": "e2fcfe166139ecc689850033e5198a68"
+  },
+  "a14-n27": {
+   "hostname": "node-27",
+   "id": "0109254a8a0538df780139ecf2da078e"
+  },
+  "a14-n28": {
+   "hostname": "node-28",
+   "id": "dd1a95c143b04ce541cf2d4451ca5700"
+  },
+  "a14-n29": {
+   "hostname": "node-29",
+   "id": "6cb1c65fe47cfeeb3bbdf939fe7b0123"
+  },
+  "a14-n30": {
+   "hostname": "node-30",
+   "id": "c051535cfc405529845fd239de5f926b"
+  }
+ }
+}

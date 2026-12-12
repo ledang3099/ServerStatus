@@ -1,0 +1,44 @@
+[11:01:22] 服务端：stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+[11:01:22] 对外地址 http://10.0.2.2:18100/report，勾选同步监听端口 -> HTTP 200，待重启：[{'field': 'http_addr', 'running': '0.0.0.0:8080', 'saved': '0.0.0.0:18100'}]
+[11:01:22] 重启前安装页提示：http_addr 已改为 0.0.0.0:18100，但服务端仍在监听 0.0.0.0:8080：请先重启服务端（systemctl restart stat_server），再复制安装命令
+[11:01:22] 重启后安装对象 group:default，提示 无
+[11:01:22] 复制的命令：curl -fsSL "http://10.0.2.2:18100/i?gid=default&pass=******&alias=$(hostname)" | bash
+[11:01:23] 虚拟机：Linux deb13-vm 6.12.121+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06) x86_64 GNU/Linux | 13.8 | qemu
+[11:02:18] 虚拟机 DNS 已指向 192.0.2.1：
+hosts:          files myhostname resolve [!UNAVAIL=return] dns
+nameserver 192.0.2.1
+cu.tz.cloudcpp.com FAIL 10s
+ct.tz.cloudcpp.com FAIL 10s
+cm.tz.cloudcpp.com FAIL 10s
+ipv4.google.com FAIL 10s
+deb.debian.org FAIL 10s
+[11:02:26] 安装用时 8 秒，输出末尾：
+[info] 下载 Client: http://10.0.2.2:18100/dl/stat_client-x86_64-unknown-linux-musl.tar.gz
+[info] Client 已安装到 /opt/ServerStatus/stat_client
+[info] 已启用开机自启并启动 stat_client
+[info] 本地服务状态: active
+[info] 节点标识: a577debb03f5432a93872ff6366b64b0
+[info] 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+[info] 上报地址: http://10.0.2.2:18100/report
+[exit code: 0]
+[11:02:26] 服务状态：
+enabled
+active
+0
+ExecStart=/opt/ServerStatus/stat_client -a 'http://10.0.2.2:18100/report' -p '******' -g 'default' --alias 'deb13-vm' --interval 1
+Dec 12 03:02:21 deb13-vm systemd[1]: Started stat_client.service - ServerStatus Client.
+Dec 12 03:02:21 deb13-vm stat_client[15210]: sys id: a577debb03f5432a93872ff6366b64b0
+Dec 12 03:02:21 deb13-vm stat_client[15210]: sys info: {"name":"h1","version":"1.8.2","os_name":"linux","os_arch":"x86_64","os_family":"unix","os_release":"Linux (Debian GNU/Linux 13)","kernel_version":"6.12.121+deb13-amd64","cpu_num":4,"cpu_brand":"QEMU TCG CPU version 2.5+","cpu_vender_id":"AuthenticAMD","host_name":"deb13-vm"}
+Dec 12 03:02:21 deb13-vm stat_client[15210]: feature sysinfo enabled
+Dec 12 03:02:25 deb13-vm stat_client[15210]: get_network (ipv4, ipv6) => (true, false)
+[11:02:30] 虚拟机重启中…
+[11:03:09]   ✔ 保存地址时同步把 http_addr 改为 18100，页面提示重启后生效
+[11:03:09]   ✔ 重启前安装页提醒先重启服务端
+[11:03:09]   ✔ 重启后监听 18100，与对外端口一致；默认安装对象为自动生成的 default 组
+[11:03:09]   ✔ 虚拟机内测速域名、探测域名和软件源全部解析失败
+[11:03:09]   ✔ 测速 DNS 全部失败时，默认组命令退出码 0 并确认首次上报
+[11:03:09]   ✔ 服务 enabled/active，未重启过，未加 --disable-ping
+[11:03:09]   ✔ 后台只有 1 个动态节点 a577debb03f5432a93872ff6366b64b0，在线
+[11:03:09]   ✔ 公开数据：测速线路 100% 丢包，内存 2018376 KB、IPv4 在线等其他指标正常
+[11:03:09]   ✔ 重启后 stat_client 自启，同一标识重新在线，未重复建档
+[11:03:09] A11 复测 通过

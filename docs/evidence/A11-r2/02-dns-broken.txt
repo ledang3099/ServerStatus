@@ -1,0 +1,7 @@
+hosts:          files myhostname resolve [!UNAVAIL=return] dns
+nameserver 192.0.2.1
+cu.tz.cloudcpp.com FAIL 10s
+ct.tz.cloudcpp.com FAIL 10s
+cm.tz.cloudcpp.com FAIL 10s
+ipv4.google.com FAIL 10s
+deb.debian.org FAIL 10s

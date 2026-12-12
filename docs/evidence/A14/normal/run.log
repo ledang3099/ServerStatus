@@ -1,0 +1,67 @@
+[10:48:42] 服务端（发布包 stat_server-aarch64-unknown-linux-musl.tar.gz）已在 a14-srv 以 systemd 运行：stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+[10:48:42] 首次启动后的文件权限：
+600 root config.toml
+600 root config.toml.bak-20261212-024841.126
+600 root admin_initial_password.txt
+[10:48:42] 初始清单：静态节点 0 个，注册组 ['default']，默认安装对象 group:default
+[10:48:42] 对外地址：grpc://probe.a14.test:9394，安装入口 http://probe.a14.test:8080 -> HTTP 200
+[10:48:55] 30 个 Debian 13.8 x86_64 systemd 实例就绪（DNS 模式 normal；a14-n07、a14-n08 主机名均为 dup-host）
+[10:48:55]   a14-n01 解析 cu.tz.cloudcpp.com     成功（0.1 秒）
+[10:48:55]   a14-n01 解析 ct.tz.cloudcpp.com     成功（0.1 秒）
+[10:48:55]   a14-n01 解析 cm.tz.cloudcpp.com     成功（0.1 秒）
+[10:48:55]   a14-n01 解析 deb.debian.org         成功（0.1 秒）
+[10:48:55]   a14-n01 解析 probe.a14.test         成功（0.0 秒）
+[10:48:55] 并行执行同一条命令（30 路并发）…
+[10:51:13] 执行完成，用时 138 秒；30/30 台退出码 0 并确认首次上报
+[10:51:13]   a14-n01  node-01   exit=0  107s 6dc78a0c8f7d42a9483ae8de9c5ab6e4 ✔
+[10:51:13]   a14-n02  node-02   exit=0  121s 9f7f4318afc272f93c1e18f20acaf4aa ✔
+[10:51:13]   a14-n03  node-03   exit=0  129s e29a73d9ac2a7102deb93297021f2cf0 ✔
+[10:51:13]   a14-n04  node-04   exit=0  115s 76c543770e29614eccf72687dedceda3 ✔
+[10:51:13]   a14-n05  node-05   exit=0  117s abef5c59bddeba0625995140382f4dfb ✔
+[10:51:13]   a14-n06  node-06   exit=0  100s de0a80aadded6f664c246940c934ce2f ✔
+[10:51:13]   a14-n07  dup-host  exit=0  132s 8acc86eeaa81fdec0c22d1444b711f6e ✔
+[10:51:13]   a14-n08  dup-host  exit=0  137s 8b8e5cc7759ae5f098886e0006ed9d62 ✔
+[10:51:13]   a14-n09  node-09   exit=0  103s d48ed23980b8fd2f85058fbe0d55479e ✔
+[10:51:13]   a14-n10  node-10   exit=0  124s 894663396ee978a85fb012651a9495ae ✔
+[10:51:13]   a14-n11  node-11   exit=0  138s d2486d6d7b80ed9663a298eed516a6e1 ✔
+[10:51:13]   a14-n12  node-12   exit=0  130s bf46477be387b2d1d9da662f12ed98bf ✔
+[10:51:13]   a14-n13  node-13   exit=0  125s 170ce60e4ba0be424757096b2af3edb3 ✔
+[10:51:13]   a14-n14  node-14   exit=0  138s c010a7b24bffdb66b23e18c439ffba5b ✔
+[10:51:13]   a14-n15  node-15   exit=0  127s 8275f455276d39be75da5992e867043c ✔
+[10:51:13]   a14-n16  node-16   exit=0  132s ec744d95cdb8ecab5ddbe9dae81dc93a ✔
+[10:51:13]   a14-n17  node-17   exit=0  132s 20f142d5ef271471b16509b12e26b554 ✔
+[10:51:13]   a14-n18  node-18   exit=0  127s 575f7a45bcc694f5ed51d21b30952823 ✔
+[10:51:13]   a14-n19  node-19   exit=0  127s bc5b46dabe33322a9995546d39f7a9ca ✔
+[10:51:13]   a14-n20  node-20   exit=0  137s c2d342eb61f41a0a24f371f036684be6 ✔
+[10:51:13]   a14-n21  node-21   exit=0  138s f451950795a5319fc886ceb6c943086d ✔
+[10:51:13]   a14-n22  node-22   exit=0  137s 2a9077410f4ec1b973a8abb7cbba842b ✔
+[10:51:13]   a14-n23  node-23   exit=0  137s ccd71d80b75bc86bd8a6c72b4715c7b7 ✔
+[10:51:13]   a14-n24  node-24   exit=0  137s ffc19b5a1b1ba55fe4239548bc2f79b5 ✔
+[10:51:13]   a14-n25  node-25   exit=0  132s 8047cbdcf723569ad7f9e2889b542433 ✔
+[10:51:13]   a14-n26  node-26   exit=0  137s 8025fc4045698414e6c579ad210a883e ✔
+[10:51:13]   a14-n27  node-27   exit=0  137s c5e6aa7e5048fd919f713254a56f1b3e ✔
+[10:51:13]   a14-n28  node-28   exit=0  136s f61402a1aff5bfb92315b77ccbf9d3d7 ✔
+[10:51:13]   a14-n29  node-29   exit=0  136s a31ae24f8a01799f07506876d2846e6a ✔
+[10:51:13]   a14-n30  node-30   exit=0  135s 37779ed30bf068c8a7bde2f28b6b2a72 ✔
+[10:51:17] Client 启动参数：ExecStart=/opt/ServerStatus/stat_client -a 'grpc://probe.a14.test:9394' -p '******' -g 'default' --alias 'node-01' --interval 1
+[10:51:17] 公开数据中的测速丢包率组合：[(0.0, 0.0, 0.0), (0.0, 9.0, 0.0)]
+[10:51:25] a14-n09 已停止 stat_client，等待超过离线阈值（30 秒）…
+[10:52:10] 稳定后（首报约 1 分钟后）测速丢包率组合：[(0.0, 18.0, 0.0), (0.0, 22.0, 0.0), (0.0, 24.0, 0.0), (0.0, 25.0, 0.0), (0.0, 28.0, 0.0), (0.0, 37.0, 0.0), (1.0, 14.0, 0.0), (1.0, 21.0, 0.0), (1.0, 22.0, 0.0), (1.0, 23.0, 0.0), (1.0, 26.0, 0.0), (2.0, 18.0, 0.0), (2.0, 28.0, 0.0), (3.0, 20.0, 0.0), (3.0, 27.0, 0.0), (3.0, 30.0, 0.0), (4.0, 22.0, 0.0), (4.0, 25.0, 0.0), (4.0, 28.0, 0.0), (4.0, 30.0, 0.0), (6.0, 29.0, 0.0), (6.0, 30.0, 0.0), (7.0, 29.0, 0.0), (8.0, 20.0, 0.0), (8.0, 21.0, 0.0), (12.0, 27.0, 0.0)]
+[10:52:10]   ✔ 配置、备份和初始密码文件均为 0600
+[10:52:10]   ✔ 新部署无示例节点，只有首次启动生成的注册组 default，且为安装页默认对象
+[10:52:10]   ✔ 默认组命令使用 32 位随机密钥，不含 --disable-ping：wget -qO- "http://probe.a14.test:8080/i?gid=default&pass=******&alias=$(hostname)" | bash
+[10:52:10]   ✔ 正常模式：三个测速域名均可解析
+[10:52:10]   ✔ 上报域名 probe.a14.test 可解析
+[10:52:10]   ✔ 30/30 台安装命令退出码 0 并确认首次上报
+[10:52:10]   ✔ 后台列出 30 个在线动态节点（共 30 个，期望 30）
+[10:52:10]   ✔ 节点标识与各实例 .server_status_sys_id 一一对应，无重复（取得 30 个）
+[10:52:10]   ✔ 两台 dup-host 获得不同标识 8acc86ee… / 8b8e5cc7…
+[10:52:10]   ✔ 30 台 stat_client 均未发生重启（NRestarts：['0']）
+[10:52:10]   ✔ Client 使用默认测速线路，未加 --disable-ping 或逐机参数
+[10:52:10]   ✔ a14-n03 重跑同一命令：exit=0，身份保持 e29a73d9ac2a7102deb93297021f2cf0
+[10:52:10]   ✔ a14-n05 重启实例后 stat_client 自动启动，身份不变
+[10:52:10]   ✔ 重跑、重启后节点总数仍为 30，未重复建档
+[10:52:10]   ✔ 停服超过阈值后仅 a14-n09 离线（离线列表 ['d48ed23980b8fd2f85058fbe0d55479e']）
+[10:52:10]   ✔ 其余 29 台持续更新（latest_ts 距最新 ≤5 秒）
+[10:52:10]   ✔ 测速 DNS 正常时三条线路都有测量值（丢包率 < 100%）
+[10:52:10] A14（DNS normal）通过

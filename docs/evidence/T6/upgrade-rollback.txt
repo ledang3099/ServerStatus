@@ -1,15 +1,15 @@
-[10:33:48] .work/old5b/dist/stat_server-aarch64-unknown-linux-musl.tar.gz  sha256 ff113652d7977026dd9302417186461b41d17cc73cebf75518717c6f4c2f784f
-[10:33:48] dist/stat_server-aarch64-unknown-linux-musl.tar.gz  sha256 6e2516ac4ec1c352f0c0e71eb8980789aad1390100fd434b9410f171b2ea0f3e
-[10:34:28] --- 旧版运行中（已有节点、改名与备注）
+[11:00:40] .work/old5b/dist/stat_server-aarch64-unknown-linux-musl.tar.gz  sha256 ff113652d7977026dd9302417186461b41d17cc73cebf75518717c6f4c2f784f
+[11:00:40] dist/stat_server-aarch64-unknown-linux-musl.tar.gz  sha256 7c68b4f0ab6c4691270c0fdfdc148100f39822767b26872718ab0de4def2fabc
+[11:01:16] --- 旧版运行中（已有节点、改名与备注）
 stat_server v1.8.2 (, 2026-12-12 02:26:47 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-235ee2292a8b8931
+05261674b4f26882
 644 config.toml
-644 config.toml.bak-20261212-023354.875
-644 config.toml.bak-20261212-023357.254
+644 config.toml.bak-20261212-030043.579
+644 config.toml.bak-20261212-030045.880
 644 nodes_state.json
 0
 active
-[10:34:28] 按文档 §4 执行：
+[11:01:16] 按文档 §4 执行：
 cd /opt/ServerStatus
 PKG=/root/new.tar.gz
 B=/root/ssr-backup-$(date +%Y%m%d-%H%M%S)
@@ -26,37 +26,37 @@ systemctl start stat_server
 journalctl -u stat_server -n 50
 echo "$B"                                               # 记下备份目录，回滚时使用
 
-[10:34:28] 输出（末尾）：
-Dec 12 02:33:54 probe stat_server[119]: ✨ run in normal mode, load conf from local file `/opt/ServerStatus/config.toml
-Dec 12 02:33:54 probe stat_server[119]: ✨ 已生成初始管理员密码，见 /opt/ServerStatus/admin_initial_password.txt（仅 root 可读）
-Dec 12 02:33:54 probe stat_server[119]: ✨ admin_user: admin
-Dec 12 02:33:54 probe stat_server[119]: 🚀 listening on http://0.0.0.0:8080
-Dec 12 02:33:54 probe stat_server[119]: 🚀 admin panel: http://0.0.0.0:8080/admin
-Dec 12 02:33:54 probe stat_server[119]: 🚀 listening on grpc://0.0.0.0:9394
-Dec 12 02:34:28 probe stat_server[119]: signal received, starting graceful shutdown
-Dec 12 02:34:28 probe systemd[1]: Stopping stat_server.service - ServerStatus Server...
-Dec 12 02:34:28 probe systemd[1]: stat_server.service: Deactivated successfully.
-Dec 12 02:34:28 probe systemd[1]: Stopped stat_server.service - ServerStatus Server.
-Dec 12 02:34:28 probe systemd[1]: Started stat_server.service - ServerStatus Server.
-/root/ssr-backup-20261212-023428
-[10:34:28] 备份目录：
-700 /root/ssr-backup-20261212-023428
-644 /root/ssr-backup-20261212-023428/config.toml
-755 /root/ssr-backup-20261212-023428/dist
-644 /root/ssr-backup-20261212-023428/nodes_state.json
-755 /root/ssr-backup-20261212-023428/stat_server
-[10:34:28] --- 升级后
-stat_server v1.8.2 (01b8491, 2026-12-12 02:24:41 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-235ee2292a8b8931
+[11:01:16] 输出（末尾）：
+Dec 12 03:00:43 probe stat_server[119]: 🚀 listening on http://0.0.0.0:8080
+Dec 12 03:00:43 probe stat_server[119]: 🚀 admin panel: http://0.0.0.0:8080/admin
+Dec 12 03:00:43 probe stat_server[119]: 🚀 listening on grpc://0.0.0.0:9394
+Dec 12 03:01:16 probe stat_server[119]: signal received, starting graceful shutdown
+Dec 12 03:01:16 probe systemd[1]: Stopping stat_server.service - ServerStatus Server...
+Dec 12 03:01:16 probe systemd[1]: stat_server.service: Deactivated successfully.
+Dec 12 03:01:16 probe systemd[1]: Stopped stat_server.service - ServerStatus Server.
+Dec 12 03:01:16 probe systemd[1]: Started stat_server.service - ServerStatus Server.
+Dec 12 03:01:16 probe stat_server[255]: ✨ stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+Dec 12 03:01:16 probe stat_server[255]: ✨ run in normal mode, load conf from local file `/opt/ServerStatus/config.toml
+Dec 12 03:01:16 probe stat_server[255]: 🔒 已将 3 个配置/备份文件的权限收紧为 0600: /opt/ServerStatus/config.toml, /opt/ServerStatus/config.toml.bak-20261212-030043.579, /opt/ServerStatus/config.toml.bak-20261212-030045.880
+/root/ssr-backup-20261212-030116
+[11:01:17] 备份目录：
+700 /root/ssr-backup-20261212-030116
+644 /root/ssr-backup-20261212-030116/config.toml
+755 /root/ssr-backup-20261212-030116/dist
+644 /root/ssr-backup-20261212-030116/nodes_state.json
+755 /root/ssr-backup-20261212-030116/stat_server
+[11:01:17] --- 升级后
+stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+05261674b4f26882
 600 config.toml
-600 config.toml.bak-20261212-023354.875
-600 config.toml.bak-20261212-023357.254
+600 config.toml.bak-20261212-030043.579
+600 config.toml.bak-20261212-030045.880
 600 nodes_state.json
 1
 active
-[10:34:28] 按文档 §5 执行：
+[11:01:17] 按文档 §5 执行：
 cd /opt/ServerStatus
-B=/root/ssr-backup-20261212-023428
+B=/root/ssr-backup-20261212-030116
 systemctl stop stat_server
 cp -a "$B"/stat_server ./stat_server
 rm -rf dist && cp -a "$B"/dist ./dist
@@ -64,27 +64,25 @@ cp -a "$B"/config.toml ./config.toml                    # 升级后在后台做�
 [ -e "$B"/nodes_state.json ] && cp -a "$B"/nodes_state.json ./
 systemctl start stat_server
 
-[10:34:28] --- 回滚后
+[11:01:17] --- 回滚后
 stat_server v1.8.2 (, 2026-12-12 02:26:47 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-235ee2292a8b8931
+05261674b4f26882
 644 config.toml
-600 config.toml.bak-20261212-023354.875
-600 config.toml.bak-20261212-023357.254
+600 config.toml.bak-20261212-030043.579
+600 config.toml.bak-20261212-030045.880
 644 nodes_state.json
 1
 active
-[10:34:28]   ✔ 旧版已产生配置改动与 nodes_state.json
-[10:34:28]   ✔ 升级命令完整执行，备份目录 /root/ssr-backup-20261212-023428
-[10:34:28]   ✔ 备份目录为 0700
-[10:34:28]   ✔ 程序已换成新版本：stat_server v1.8.2 (01b8491, 2026-12-12 02:24:41 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-[10:34:28]   ✔ config.toml 内容未被升级改动（含原有组口令与节点资料）
-[10:34:28]   ✔ 升级后首次启动把配置、备份和 nodes_state.json 收紧为 0600
-[10:34:28]   ✔ unit 已更新，含 UMask=0077
-[10:34:28]   ✔ 旧凭证（g1 原口令）继续有效，节点在线且保留名称：online / 旧版节点
-[10:34:28]   ✔ 已有部署不新增 default 组（注册组 ['g1', 'g2', 'silent']）
-[10:34:28]   ✔ 程序已回到旧版本：stat_server v1.8.2 (, 2026-12-12 02:26:47 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-[10:34:28]   ✔ config.toml 与升级前一致
-[10:34:28]   ✔ 回滚后节点在线，名称与备注保留
-[10:34:28] 升级/回滚 通过
-
-说明：旧版发布包由 `git worktree add .work/old5b 5b87d0f` 后执行 `ARCHES=aarch64 scripts/build/release.sh` 重建；构建容器内看不到 worktree 的 git 元数据，所以版本行里的提交号为空，内容即 5b87d0f。备份目录中的文件保持旧版的 0644，但目录为 0700，其他用户无法进入。
+[11:01:17]   ✔ 旧版已产生配置改动与 nodes_state.json
+[11:01:17]   ✔ 升级命令完整执行，备份目录 /root/ssr-backup-20261212-030116
+[11:01:17]   ✔ 备份目录为 0700
+[11:01:17]   ✔ 程序已换成新版本：stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+[11:01:17]   ✔ config.toml 内容未被升级改动（含原有组口令与节点资料）
+[11:01:17]   ✔ 升级后首次启动把配置、备份和 nodes_state.json 收紧为 0600
+[11:01:17]   ✔ unit 已更新，含 UMask=0077
+[11:01:17]   ✔ 旧凭证（g1 原口令）继续有效，节点在线且保留名称：online / 旧版节点
+[11:01:17]   ✔ 已有部署不新增 default 组（注册组 ['g1', 'g2', 'silent']）
+[11:01:17]   ✔ 程序已回到旧版本：stat_server v1.8.2 (, 2026-12-12 02:26:47 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+[11:01:17]   ✔ config.toml 与升级前一致
+[11:01:17]   ✔ 回滚后节点在线，名称与备注保留
+[11:01:17] 升级/回滚 通过

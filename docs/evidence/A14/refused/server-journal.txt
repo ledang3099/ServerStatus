@@ -1,0 +1,9 @@
+Dec 12 02:58:57 probe systemd[1]: Started stat_server.service - ServerStatus Server.
+Dec 12 02:58:57 probe stat_server[118]: ✨ stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+Dec 12 02:58:57 probe stat_server[118]: ✨ run in normal mode, load conf from local file `/opt/ServerStatus/config.toml
+Dec 12 02:58:57 probe stat_server[118]: ✨ 已创建注册组 `default`（随机通讯密钥），登录 /admin →「批量安装 Client」复制一键安装命令
+Dec 12 02:58:57 probe stat_server[118]: ✨ 已生成初始管理员密码，见 /opt/ServerStatus/admin_initial_password.txt（仅 root 可读）
+Dec 12 02:58:57 probe stat_server[118]: ✨ admin_user: admin
+Dec 12 02:58:57 probe stat_server[118]: 🚀 listening on http://0.0.0.0:8080
+Dec 12 02:58:57 probe stat_server[118]: 🚀 admin panel: http://0.0.0.0:8080/admin
+Dec 12 02:58:57 probe stat_server[118]: 🚀 listening on grpc://0.0.0.0:9394

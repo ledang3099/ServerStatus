@@ -1,0 +1,31 @@
+=== 10:44:27 release build
+rc=0
+==> v1.8.2
+1bdc4dad638b6c270598b13060b64075e24605a65ee36b1d4cd92e71d42cffb8  stat_client-aarch64-unknown-linux-musl.tar.gz
+137d2d4fec1e6a9bdc8ab3c81cd89e56ecfb9f5e78bcea96fcddf9f53593a31b  stat_client-x86_64-unknown-linux-musl.tar.gz
+7c68b4f0ab6c4691270c0fdfdc148100f39822767b26872718ab0de4def2fabc  stat_server-aarch64-unknown-linux-musl.tar.gz
+a9cc06d4c5a6bf8d925d0bd82cdbff5a3cbf777ac11575fa09bcd53eb8274f19  stat_server-x86_64-unknown-linux-musl.tar.gz
+=== 10:45:38 dev build
+rc=0
+=== 10:46:15 acceptance
+rc=0
+ALL PASSED
+=== 10:48:36 a14 normal
+rc=0
+[10:52:10] A14（DNS normal）通过
+=== 10:52:16 a14 timeout
+rc=0
+[10:57:27] A14（DNS timeout）通过
+=== 10:58:52 a14 refused
+rc=0
+[11:00:34] A14（DNS refused）通过
+=== 11:00:40 upgrade
+rc=0
+[11:01:17] 升级/回滚 通过
+=== 11:01:17 a11 vm
+rc=0
+[11:03:09] A11 复测 通过
+=== 11:03:09 repro build
+rc=0
+REPRO IDENTICAL
+=== 11:06:07 done

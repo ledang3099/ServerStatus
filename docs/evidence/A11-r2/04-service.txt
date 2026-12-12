@@ -1,0 +1,9 @@
+enabled
+active
+0
+ExecStart=/opt/ServerStatus/stat_client -a 'http://10.0.2.2:18100/report' -p '******' -g 'default' --alias 'deb13-vm' --interval 1
+Dec 12 03:02:21 deb13-vm systemd[1]: Started stat_client.service - ServerStatus Client.
+Dec 12 03:02:21 deb13-vm stat_client[15210]: sys id: a577debb03f5432a93872ff6366b64b0
+Dec 12 03:02:21 deb13-vm stat_client[15210]: sys info: {"name":"h1","version":"1.8.2","os_name":"linux","os_arch":"x86_64","os_family":"unix","os_release":"Linux (Debian GNU/Linux 13)","kernel_version":"6.12.121+deb13-amd64","cpu_num":4,"cpu_brand":"QEMU TCG CPU version 2.5+","cpu_vender_id":"AuthenticAMD","host_name":"deb13-vm"}
+Dec 12 03:02:21 deb13-vm stat_client[15210]: feature sysinfo enabled
+Dec 12 03:02:25 deb13-vm stat_client[15210]: get_network (ipv4, ipv6) => (true, false)

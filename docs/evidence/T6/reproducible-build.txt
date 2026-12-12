@@ -1,12 +1,13 @@
-# 可复现构建：提交 76e9d61，两次独立构建（run1 增量 target 卷；run2 全新空 target 卷）
-## run1
-8bdb4c7a095674b9a16f99c6425bd91f46ea23e64cc8e2e61de924db785188e4  stat_client-aarch64-unknown-linux-musl.tar.gz
-3294adb6c2691b053888d0409000eac1add29be3e37b5732fdaf391847473fcd  stat_client-x86_64-unknown-linux-musl.tar.gz
-15343e7156143c7dcf21014a9baa6a3c18161f5bedcb0d66e2db77c26ef3b36f  stat_server-aarch64-unknown-linux-musl.tar.gz
-4c5884a9f78a1182036b564c23d5ec4ef66b6e1d2a0bd37acecb56f52a213a2a  stat_server-x86_64-unknown-linux-musl.tar.gz
-## run2
-8bdb4c7a095674b9a16f99c6425bd91f46ea23e64cc8e2e61de924db785188e4  stat_client-aarch64-unknown-linux-musl.tar.gz
-3294adb6c2691b053888d0409000eac1add29be3e37b5732fdaf391847473fcd  stat_client-x86_64-unknown-linux-musl.tar.gz
-15343e7156143c7dcf21014a9baa6a3c18161f5bedcb0d66e2db77c26ef3b36f  stat_server-aarch64-unknown-linux-musl.tar.gz
-4c5884a9f78a1182036b564c23d5ec4ef66b6e1d2a0bd37acecb56f52a213a2a  stat_server-x86_64-unknown-linux-musl.tar.gz
-结论：逐字节一致
+# 提交 97944a0，两次独立构建（各自全新的 target 卷：ssr-target-repro 增量 / ssr-target-repro2 全新）
+## 第 1 次 SHA256SUMS
+1bdc4dad638b6c270598b13060b64075e24605a65ee36b1d4cd92e71d42cffb8  stat_client-aarch64-unknown-linux-musl.tar.gz
+137d2d4fec1e6a9bdc8ab3c81cd89e56ecfb9f5e78bcea96fcddf9f53593a31b  stat_client-x86_64-unknown-linux-musl.tar.gz
+7c68b4f0ab6c4691270c0fdfdc148100f39822767b26872718ab0de4def2fabc  stat_server-aarch64-unknown-linux-musl.tar.gz
+a9cc06d4c5a6bf8d925d0bd82cdbff5a3cbf777ac11575fa09bcd53eb8274f19  stat_server-x86_64-unknown-linux-musl.tar.gz
+## 第 2 次 SHA256SUMS
+1bdc4dad638b6c270598b13060b64075e24605a65ee36b1d4cd92e71d42cffb8  stat_client-aarch64-unknown-linux-musl.tar.gz
+137d2d4fec1e6a9bdc8ab3c81cd89e56ecfb9f5e78bcea96fcddf9f53593a31b  stat_client-x86_64-unknown-linux-musl.tar.gz
+7c68b4f0ab6c4691270c0fdfdc148100f39822767b26872718ab0de4def2fabc  stat_server-aarch64-unknown-linux-musl.tar.gz
+a9cc06d4c5a6bf8d925d0bd82cdbff5a3cbf777ac11575fa09bcd53eb8274f19  stat_server-x86_64-unknown-linux-musl.tar.gz
+
+结果：完全一致
