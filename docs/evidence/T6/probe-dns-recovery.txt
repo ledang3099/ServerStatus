@@ -1,0 +1,20 @@
+# stat_server v1.8.2 (01b8491, 2026-12-12 02:24:41 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+# Client 容器以 --dns 127.0.0.1 启动：所有外部域名解析立即失败；上报地址 rc-srv 由 Docker 内部 DNS 解析
+t=8s ping(联通,电信,移动)= [(100.0, 100.0, 100.0)] latest_ts= [1797043391]
+t=20s ping(联通,电信,移动)= [(100.0, 100.0, 100.0)] latest_ts= [1797043403]
+t=20s 在 /etc/hosts 写入三个测速域名（模拟 DNS 恢复）
+t=30s ping(联通,电信,移动)= [(0.0, 0.0, 0.0)] latest_ts= [1797043413]
+t=45s ping(联通,电信,移动)= [(0.0, 0.0, 0.0)] latest_ts= [1797043428]
+t=60s ping(联通,电信,移动)= [(0.0, 0.0, 0.0)] latest_ts= [1797043444]
+# Client 日志
+ WARN  stat_client::status   > connectivity probes unavailable, assuming ipv4 from the report address
+ WARN  stat_client::status   > probe ct.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 5s
+ WARN  stat_client::status   > probe cm.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 5s
+ WARN  stat_client::status   > probe cu.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 5s
+ WARN  stat_client::status   > probe cm.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 10s
+ WARN  stat_client::status   > probe ct.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 10s
+ WARN  stat_client::status   > probe cu.tz.cloudcpp.com:80 unavailable (failed to lookup address information: Try again), retry in 10s
+ WARN  stat_client::status   > probe cm.tz.cloudcpp.com:80 available again
+ WARN  stat_client::status   > probe cu.tz.cloudcpp.com:80 available again
+ WARN  stat_client::status   > probe ct.tz.cloudcpp.com:80 available again
+# Client 容器 restarts=0 status=running exit=0

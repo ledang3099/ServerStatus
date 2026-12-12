@@ -379,6 +379,16 @@ fn start_ping_collect_t(data: &Arc<Mutex<PingData>>) {
                         if addr != Some(a) {
                             info!("{probe_uri} => {a:?}");
                         }
+                        if backoff > 0 {
+                            // recovered from "unavailable": start measuring afresh
+                            warn!("probe {probe_uri} available again");
+                            if let Ok(mut o) = ping_data.lock() {
+                                o.lost_rate = 0;
+                                o.ping_time = 0;
+                            }
+                            package_list.clear();
+                            package_lost = 0;
+                        }
                         addr = Some(a);
                         backoff = 0;
                     }

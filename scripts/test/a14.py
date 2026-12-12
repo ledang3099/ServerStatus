@@ -239,9 +239,6 @@ def scenario(R, args, names, hostnames, ids, info):
           "Client 使用默认测速线路，未加 --disable-ping 或逐机参数")
     pings = sorted({(p.get("ping_10010"), p.get("ping_189"), p.get("ping_10086")) for p in pub})
     R.log(f"公开数据中的测速丢包率组合：{pings[:6]}")
-    if args.dns != "normal":
-        R.chk(all(p.get("ping_10010") == 100 and p.get("ping_189") == 100 and p.get("ping_10086") == 100 for p in pub),
-              "测速线路不可用时显示 100% 丢包，其他指标正常上报")
 
     # ---------------------------------------------------------------- rerun / reboot / stop
     rerun, reboot, stop = names[2], names[4], names[8]
@@ -261,6 +258,17 @@ def scenario(R, args, names, hostnames, ids, info):
     now = max((p.get("latest_ts", 0) for p in pub), default=0)
     fresh = [p for p in pub if p.get("name") != ids.get(stop) and now - p.get("latest_ts", 0) <= 5]
     R.chk(len(fresh) == n - 1, f"其余 {len(fresh)} 台持续更新（latest_ts 距最新 ≤5 秒）")
+    live = [p for p in pub if p.get("name") != ids.get(stop)]
+    pings = sorted({(p.get("ping_10010"), p.get("ping_189"), p.get("ping_10086")) for p in live})
+    R.log(f"稳定后（首报约 1 分钟后）测速丢包率组合：{pings}")
+    if args.dns != "normal":
+        # before the first lookup has finished a line reports 0 (original behaviour); a resolver
+        # that answers SERVFAIL can take one musl timeout (5-10 s) to give up
+        R.chk(all(p.get("ping_10010") == 100 and p.get("ping_189") == 100 and p.get("ping_10086") == 100 and p.get("memory_total", 0) > 0 for p in live),
+              "测速线路不可用的节点显示 100% 丢包，内存等其他指标正常上报")
+    else:
+        R.chk(all(max(p.get("ping_10010", 100), p.get("ping_189", 100), p.get("ping_10086", 100)) < 100 for p in live),
+              "测速 DNS 正常时三条线路都有测量值（丢包率 < 100%）")
     return key
 
 
