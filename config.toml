@@ -151,8 +151,8 @@ enabled = false
   headers = { content-type = "application/json", x-data = "y-data" }
   # headers = { content-type = "text/plain" }
   # 可选 HTTP Basic Auth
-  username = "u"
-  password = "8hmsR2ghb4bgXYkJ5NRPfkzo"
+  # username = "<用户名>"
+  # password = "<口令>"
   timeout = 5 #s
   # 简单发送一个 json 对象，#{} 为 Object 对象, [] 为数组
   # 最终结果, 固定结构 [是否发送通知，结果对象]
