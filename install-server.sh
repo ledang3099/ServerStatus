@@ -4,6 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/ledang3099/ServerStatus/main/install-server.sh | sudo bash
 #   curl -fsSL .../install-server.sh | sudo bash -s -- --port 6001
 #
+# 精简系统若没有 CA 证书，上面的下载会失败且没有任何输出（管道交给 bash 的是空内容），
+# 先执行 apt-get install -y ca-certificates。脚本自身下载发布包前也会自动补装。
+#
 # 已安装时再次执行即为升级：保留 config.toml 与节点数据，旧程序和配置先备份到
 # /root/ssr-backup-<时间>/（步骤与 docs/部署与运维.md 第 4 节相同）。
 #
@@ -48,7 +51,7 @@ while [ $# -gt 0 ]; do
     --no-start) START=0; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
-    -h|--help) sed -n '2,23p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知参数：$1（--help 查看用法）" ;;
   esac
 done
@@ -94,6 +97,20 @@ fetch() { # url dest
   else die "需要 curl 或 wget"; fi
 }
 
+has_ca() { [ -s /etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/pki/tls/certs/ca-bundle.crt ] || [ -s /etc/ssl/cert.pem ]; }
+ensure_ca() { # minimal images may lack CA certificates: HTTPS downloads then fail
+  has_ca && return 0
+  warn "系统缺少 CA 证书，尝试安装 ca-certificates"
+  if command -v apt-get >/dev/null; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates >/dev/null 2>&1 \
+      || { apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates >/dev/null 2>&1; }
+  elif command -v dnf >/dev/null; then dnf install -y -q ca-certificates >/dev/null 2>&1
+  elif command -v yum >/dev/null; then yum install -y -q ca-certificates >/dev/null 2>&1
+  elif command -v apk >/dev/null; then apk add -q ca-certificates >/dev/null 2>&1
+  fi
+  has_ca
+}
+
 if [ -n "$PKG" ]; then
   [ -f "$PKG" ] || die "找不到发布包：$PKG"
   cp "$PKG" "$TMP/$NAME"
@@ -104,6 +121,7 @@ else
     else BASE_URL="https://github.com/$REPO/releases/download/$VERSION"; fi
   fi
   info "下载 $BASE_URL/$NAME"
+  case "$BASE_URL" in https://*) ensure_ca || warn "ca-certificates 安装失败，HTTPS 下载可能失败" ;; esac
   fetch "$BASE_URL/$NAME" "$TMP/$NAME" || die "下载失败。仓库为私有、尚未发布 Release，或网络不通时，可用 --pkg 指定本地包或 --base-url 指定镜像"
   if fetch "$BASE_URL/SHA256SUMS" "$TMP/SHA256SUMS" 2>/dev/null; then
     (cd "$TMP" && grep " $NAME\$" SHA256SUMS | sha256sum -c --quiet -) || die "SHA256 校验失败，已中止"

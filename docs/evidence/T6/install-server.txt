@@ -1,4 +1,4 @@
-# install-server.sh 实测（e8d6f39，Debian 13.8 aarch64，仅有 wget）
+# install-server.sh 实测（6ae1fa3，Debian 13.8 aarch64，仅有 wget）
 
 ## 1. 校验和不符时中止
 [info] 下载 http://host.docker.internal:18600/bad/stat_server-aarch64-unknown-linux-musl.tar.gz
@@ -31,7 +31,7 @@ active
 grpc_addr = "0.0.0.0:6002"
 http_addr = "0.0.0.0:6001"
 1
-{"updated":1797060730,"servers":[]}
+{"updated":1797061089,"servers":[]}
 2
   ✔ 服务 enabled 且 active
   ✔ 安装目录 0700，配置与初始密码文件 0600
@@ -41,9 +41,9 @@ http_addr = "0.0.0.0:6001"
 ## 3. 再次执行同一命令 = 升级
 [info] 下载 http://host.docker.internal:18600/rel/stat_server-aarch64-unknown-linux-musl.tar.gz
 [info] SHA256 校验通过
-[info] 检测到已有部署（stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)），备份到 /root/ssr-backup-20261212-073211 后升级，保留配置与节点数据
+[info] 检测到已有部署（stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)），备份到 /root/ssr-backup-20261212-073809 后升级，保留配置与节点数据
 [info] 升级完成：stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-[info] 配置与节点数据未改动；回滚备份：/root/ssr-backup-20261212-073211
+[info] 配置与节点数据未改动；回滚备份：/root/ssr-backup-20261212-073809
 rc=0
   ✔ 按升级处理，config.toml 未改动（端口 6001 保持）
   ✔ 备份目录 0700，含旧程序与配置
@@ -59,15 +59,15 @@ README.md
 THIRD_PARTY_NOTICES.md
 admin_initial_password.txt
 config.toml
-config.toml.bak-20261212-073209.899
+config.toml.bak-20261212-073808.354
   ✔ 程序与 unit 已删除，配置保留
 [info] 下载 http://host.docker.internal:18600/rel/stat_server-aarch64-unknown-linux-musl.tar.gz
 [info] SHA256 校验通过
-[info] 检测到已有部署（程序已卸载，保留了配置），备份到 /root/ssr-backup-20261212-073213 后升级，保留配置与节点数据
+[info] 检测到已有部署（程序已卸载，保留了配置），备份到 /root/ssr-backup-20261212-073811 后升级，保留配置与节点数据
 [info] 升级完成：stat_server v1.8.2 (97944a0, 2026-12-12 02:44:12 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-[info] 配置与节点数据未改动；回滚备份：/root/ssr-backup-20261212-073213
+[info] 配置与节点数据未改动；回滚备份：/root/ssr-backup-20261212-073811
 rc=0
-702767a80e21214176a7cfc2c5c87bb0de5c4c8024700645834a6a96d22c4bc1  /opt/ServerStatus/config.toml
+a0da01fad6f56829edd2f57998cd79b22ea6fb1b941c242138ebc7a369b88efd  /opt/ServerStatus/config.toml
   ✔ 重新安装沿用原配置（密钥、端口不变），服务启动
 
 ## 5. --uninstall --purge

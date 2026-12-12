@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/ledang3099/ServerStatus/main/instal
 # 指定端口：... | bash -s -- --port 6001 --grpc-port 6002
 ```
 
-脚本自动识别架构，从 GitHub Releases 下载发布包并按 `SHA256SUMS` 校验，安装到 `/opt/ServerStatus`（目录 0700、配置 0600），注册 systemd 并开机自启，最后打印后台地址和管理员初始密码。已安装时再执行同一命令即为升级：先备份到 `/root/ssr-backup-<时间>/`，保留配置与节点数据。`--pkg <本地包>` 离线安装，`--base-url <地址>` 使用自建镜像，`--uninstall`（加 `--purge` 同时删除数据）卸载；完整选项见脚本开头。
+精简系统没有 CA 证书时先执行 `apt-get install -y ca-certificates`，否则下载失败时管道不会有任何输出。脚本自动识别架构，从 GitHub Releases 下载发布包并按 `SHA256SUMS` 校验，安装到 `/opt/ServerStatus`（目录 0700、配置 0600），注册 systemd 并开机自启，最后打印后台地址和管理员初始密码。已安装时再执行同一命令即为升级：先备份到 `/root/ssr-backup-<时间>/`，保留配置与节点数据。`--pkg <本地包>` 离线安装，`--base-url <地址>` 使用自建镜像，`--uninstall`（加 `--purge` 同时删除数据）卸载；完整选项见脚本开头。
 
 手工安装（发布包见 dist/）：
 
