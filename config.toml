@@ -29,28 +29,30 @@ admin_pass = ""
 # 自定义标签 labels = "os=centos;ndd=2022/11/25;spec=2C/4G/60G;"
 # os 标签可选，不填则使用上报数据，ndd(next due date) 下次续费时间, spec 为主机规格
 # os 可用值 centos debian ubuntu alpine pi arch windows linux macos android freebsd
+# 示例口令均为随机生成，仅作格式示范；仓库公开后即视为已泄露，部署时请换成自己的随机口令
+# （例如 openssl rand -base64 18），或在后台“节点管理”里修改。
 hosts = [
-  {name = "h1", password = "p1", alias = "n1", location = "🏠", type = "kvm", labels = "os=freebsd;ndd=2022/11/25;spec=2C/4G/60G;"},
-  {name = "h2", password = "p2", alias = "n2", location = "🏢", type = "kvm", disabled = false},
-  {name = "h3", password = "p3", alias = "n3", location = "🏡", type = "kvm", monthstart = 1},
-  {name = "h4", password = "p4", alias = "n4", location = "cn", type = "kvm", notify = true, labels = "ndd=2022/11/25;spec=2C/4G/60G;"},
+  {name = "h1", password = "4i24wQ0707yQeGOxkK5xnlty", alias = "n1", location = "🏠", type = "kvm", labels = "os=freebsd;ndd=2022/11/25;spec=2C/4G/60G;"},
+  {name = "h2", password = "0GCRXm9EN8Ewt066goV8RLP1", alias = "n2", location = "🏢", type = "kvm", disabled = false},
+  {name = "h3", password = "KTeK93PHVqo6cqNPgfKw0xMU", alias = "n3", location = "🏡", type = "kvm", monthstart = 1},
+  {name = "h4", password = "tlkooR9JDtLVRGecLPT4VI6u", alias = "n4", location = "cn", type = "kvm", notify = true, labels = "ndd=2022/11/25;spec=2C/4G/60G;"},
 
   # 最小化配置
-  {name = "mac", password = "pp", alias = "macos"},
-  {name = "pi", password = "pp", alias = "pi", labels = "os=pi"},
-  {name = "win", password = "pp", alias = "windows"},
-  {name = "android", password = "pp", alias = "android", labels = "os=android"},
+  {name = "mac", password = "B5broiqZcMm9MAyAkZJ41CHx", alias = "macos"},
+  {name = "pi", password = "bBDF9fcQIC7ZRr6MGAQNFWho", alias = "pi", labels = "os=pi"},
+  {name = "win", password = "Wyp1ELgFvOh7e6EVcSIAWE4m", alias = "windows"},
+  {name = "android", password = "SFc2Iq0EejCe9GgQmwIosQ0u", alias = "android", labels = "os=android"},
 ]
 
 # 动态注册模式，不再需要针对每一个主机做单独配置
 # gid 为模板组id, 自动注册唯一标识，不可重复
-# eg. ./stat_client -a "http://127.0.0.1:8080/report" -g g1 -p pp
+# eg. ./stat_client -a "http://127.0.0.1:8080/report" -g g1 -p MuAwFmI3VLy690QfAPj15JkM
 hosts_group = [
   # 可以按国家地区或用途来做分组
-  {gid = "g1", password = "pp", location = "🏠", type = "kvm", labels = "os=centos;ndd=2022/11/25;spec=2C/4G/60G;"},
-  {gid = "g2", password = "pp", location = "🏢", type = "kvm", notify = true},
+  {gid = "g1", password = "MuAwFmI3VLy690QfAPj15JkM", location = "🏠", type = "kvm", labels = "os=centos;ndd=2022/11/25;spec=2C/4G/60G;"},
+  {gid = "g2", password = "TPdssLSr3xdDuryIZWnJDaUd", location = "🏢", type = "kvm", notify = true},
   # 例如不发送通知可以单独做一组
-  {gid = "silent", password = "pp", location = "🏡", type = "kvm", notify = false},
+  {gid = "silent", password = "GiQaCSjFtHa0SXQNIg2HhsnO", location = "🏡", type = "kvm", notify = false},
 ]
 # 动态注册模式下，无效数据清理间隔，默认 30s
 # 这个设置要比较通知间隔 notify_interval 大，不然收不到告警通知
@@ -158,7 +160,7 @@ enabled = false
   # headers = { content-type = "text/plain" }
   # 可选 HTTP Basic Auth
   username = "u"
-  password = "p"
+  password = "8hmsR2ghb4bgXYkJ5NRPfkzo"
   timeout = 5 #s
   # 简单发送一个 json 对象，#{} 为 Object 对象, [] 为数组
   # 最终结果, 固定结构 [是否发送通知，结果对象]

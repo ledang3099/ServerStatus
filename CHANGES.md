@@ -26,6 +26,7 @@
 - `client/src/sys_info.rs`：组注册身份混入 machine-id 与随机数，避免克隆机或同主机名机器冲突；身份文件仍持久复用。
 - `systemd/*.service`：等待网络就绪，异常退出后 5 秒重启。
 - `config.toml`、`Dockerfile`、`docker-compose.yml`、`scripts/gen_certs.sh`：示例域名改为 example.com，容器以可写目录挂载配置。
+- `config.toml`：示例节点、组和 Webhook 的弱口令（`pp`、`p1`–`p4`、`p`）替换为每项不同的随机口令，并注明部署时须自行更换。
 - 各 `Cargo.toml`：移除上游作者、主页与仓库元数据。
 
 被修改的源文件在文件头或修改处注明 “Modified in this fork”。
