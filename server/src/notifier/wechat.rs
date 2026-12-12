@@ -1,19 +1,18 @@
 #![deny(warnings)]
-use anyhow::Result;
-use log::{error, info};
-use minijinja::context;
-use reqwest;
+// Modified in this fork: errcode of both API calls is checked and reported; errors never contain
+// the access token.
+use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use serde_json;
 use std::collections::HashMap;
 use tokio::time::Duration;
 
-use crate::jinja::{add_template, render_template};
-use crate::notifier::{get_tag, Event, HostStat, NOTIFIER_HANDLE};
+use crate::jinja::add_template;
+use crate::notifier::{get_tag, notify_templated, templated_test_message, Event, HostStat, SendFut};
 
-// https://qydev.weixin.qq.com/wiki/index.php?title=%E4%B8%BB%E5%8A%A8%E8%B0%83%E7%94%A8
-// https://qydev.weixin.qq.com/wiki/index.php?title=%E5%8F%91%E9%80%81%E6%8E%A5%E5%8F%A3%E8%AF%B4%E6%98%8E
+// https://developer.work.weixin.qq.com/document/path/91039 (gettoken)
+// https://developer.work.weixin.qq.com/document/path/90236 (message/send)
 static TOKEN_URL: &str = "https://qyapi.weixin.qq.com/cgi-bin/gettoken";
+static SEND_URL: &str = "https://qyapi.weixin.qq.com/cgi-bin/message/send";
 const KIND: &str = "wechat";
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -35,16 +34,22 @@ pub struct WeChat {
 
 impl WeChat {
     pub fn new(cfg: &'static Config) -> Self {
-        let o = Self {
+        add_template(KIND, get_tag(&Event::NodeUp), cfg.online_tpl.clone());
+        add_template(KIND, get_tag(&Event::NodeDown), cfg.offline_tpl.clone());
+        add_template(KIND, get_tag(&Event::Custom), cfg.custom_tpl.clone());
+        Self {
             config: cfg,
             http_client: reqwest::Client::new(),
-        };
-        add_template(KIND, get_tag(&Event::NodeUp), o.config.online_tpl.clone());
-        add_template(KIND, get_tag(&Event::NodeDown), o.config.offline_tpl.clone());
-        add_template(KIND, get_tag(&Event::Custom), o.config.custom_tpl.clone());
-
-        o
+        }
     }
+}
+
+fn wx_err(step: &str, v: &serde_json::Value) -> anyhow::Error {
+    anyhow!(
+        "企业微信{step}失败：errcode={} {}",
+        v["errcode"],
+        v["errmsg"].as_str().unwrap_or("")
+    )
 }
 
 impl crate::notifier::Notifier for WeChat {
@@ -52,86 +57,57 @@ impl crate::notifier::Notifier for WeChat {
         KIND
     }
 
-    fn send_notify(&self, text_content: String) -> Result<()> {
-        // get access_token
+    fn deliver(&self, text_content: String) -> SendFut {
         let mut data = HashMap::new();
         data.insert("corpid", self.config.corp_id.clone());
         data.insert("corpsecret", self.config.corp_secret.clone());
-
         let http_client = self.http_client.clone();
-        let handle = NOTIFIER_HANDLE.lock().unwrap().as_ref().unwrap().clone();
         let agent_id = self.config.agent_id.clone();
-        handle.spawn(async move {
-            match http_client
+        Box::pin(async move {
+            let v: serde_json::Value = http_client
                 .post(TOKEN_URL)
-                .timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(10))
                 .json(&data)
                 .send()
                 .await
-            {
-                Ok(resp) => {
-                    info!("wechat get access token resp => {resp:?}");
-                    let json_res = resp.json::<HashMap<String, serde_json::Value>>().await;
-                    if let Ok(json_data) = json_res {
-                        if let Some(access_token) = json_data.get("access_token") {
-                            if let Some(token) = access_token.as_str() {
-                                let req_url =
-                                    format!("https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token={token}");
-                                let req_data = serde_json::json!({
-                                    "touser": "@all",
-                                    "agentid": agent_id,
-                                    "msgtype": "text",
-                                    "text": {
-                                        "content": text_content,
-                                    },
-                                    "safe": 0
-                                });
-
-                                match http_client
-                                    .post(&req_url)
-                                    .timeout(Duration::from_secs(5))
-                                    .json(&req_data)
-                                    .send()
-                                    .await
-                                {
-                                    Ok(resp) => {
-                                        info!("wechat send msg resp => {resp:?}");
-                                    }
-                                    Err(err) => {
-                                        error!("wechat send msg error => {err:?}");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    error!("wechat get access_token error => {err:?}");
-                }
+                .map_err(|e| anyhow!("无法连接企业微信：{}", e.without_url()))?
+                .json()
+                .await
+                .map_err(|e| anyhow!("企业微信获取 access_token 的返回无法解析：{}", e.without_url()))?;
+            let Some(token) = v["access_token"].as_str().filter(|t| !t.is_empty()) else {
+                return Err(wx_err("获取 access_token ", &v));
+            };
+            let req = serde_json::json!({
+                "touser": "@all",
+                "agentid": agent_id,
+                "msgtype": "text",
+                "text": { "content": text_content },
+                "safe": 0
+            });
+            let v: serde_json::Value = http_client
+                .post(format!("{SEND_URL}?access_token={token}"))
+                .timeout(Duration::from_secs(10))
+                .json(&req)
+                .send()
+                .await
+                .map_err(|e| anyhow!("无法连接企业微信：{}", e.without_url()))?
+                .json()
+                .await
+                .map_err(|e| anyhow!("企业微信发送消息的返回无法解析：{}", e.without_url()))?;
+            if v["errcode"].as_i64() == Some(0) {
+                Ok("企业微信已接收".into())
+            } else {
+                Err(wx_err("发送消息", &v))
             }
-        });
+        })
+    }
 
-        Ok(())
+    fn test(&self) -> SendFut {
+        self.deliver(templated_test_message(KIND, self.config))
     }
 
     fn notify(&self, e: &Event, stat: &HostStat) -> Result<()> {
-        render_template(
-            self.kind(),
-            get_tag(e),
-            context!(host => stat, config => self.config, ip_info => stat.ip_info, sys_info => stat.sys_info),
-            true,
-        )
-        .map(|content| match *e {
-            Event::NodeUp | Event::NodeDown => self.send_notify(content).unwrap(),
-            Event::Custom => {
-                info!("render.custom.tpl => {content}");
-                if !content.is_empty() {
-                    self.send_notify(format!("{}\n{}", self.config.title, content))
-                        .unwrap_or_else(|err| {
-                            error!("send_msg err => {err:?}");
-                        });
-                }
-            }
-        })
+        notify_templated(self, &self.config.title, self.config, e, stat);
+        Ok(())
     }
 }

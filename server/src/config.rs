@@ -392,7 +392,13 @@ fn validate(o: &Config, strict: bool) -> (Vec<LoadError>, Vec<String>) {
         if r.enabled && url::Url::parse(&r.url).is_err() {
             errs.push(field_err(format!("webhook.receiver[{i}].url"), "启用的接收器需要合法的 URL"));
         }
+        if r.enabled {
+            if let Err(e) = notifier::webhook::check_script(&r.script) {
+                errs.push(field_err(format!("webhook.receiver[{i}].script"), format!("脚本无法编译：{e}")));
+            }
+        }
     }
+    validate_notifiers(o, &mut errs);
 
     if let Err(e) = validate_report_url(&o.server_url) {
         errs.push(field_err("server_url", e));
@@ -433,6 +439,60 @@ fn validate(o: &Config, strict: bool) -> (Vec<LoadError>, Vec<String>) {
     }
 
     (errs, warns)
+}
+
+/// Enabled notification channels must be usable: a template, script or address that does not
+/// parse would otherwise only fail (or, in the baseline, abort the server) when an event fires.
+fn validate_notifiers(o: &Config, errs: &mut Vec<LoadError>) {
+    fn tpl(errs: &mut Vec<LoadError>, field: String, src: &str) {
+        if let Err(e) = crate::jinja::check_template(src) {
+            errs.push(field_err(field, format!("模板语法错误，{e}")));
+        }
+    }
+    fn need(errs: &mut Vec<LoadError>, field: &str, v: &str, what: &str) {
+        let v = v.trim();
+        if v.is_empty() || (v.starts_with('<') && v.ends_with('>')) {
+            errs.push(field_err(field, format!("启用后需要填写{what}")));
+        }
+    }
+    let templated: [(&str, bool, [&str; 3]); 3] = [
+        ("tgbot", o.tgbot.enabled, [&o.tgbot.online_tpl, &o.tgbot.offline_tpl, &o.tgbot.custom_tpl]),
+        ("wechat", o.wechat.enabled, [&o.wechat.online_tpl, &o.wechat.offline_tpl, &o.wechat.custom_tpl]),
+        ("email", o.email.enabled, [&o.email.online_tpl, &o.email.offline_tpl, &o.email.custom_tpl]),
+    ];
+    for (sec, enabled, tpls) in templated {
+        if enabled {
+            for (k, src) in ["online_tpl", "offline_tpl", "custom_tpl"].iter().zip(tpls) {
+                tpl(errs, format!("{sec}.{k}"), src);
+            }
+        }
+    }
+    if o.tgbot.enabled {
+        need(errs, "tgbot.bot_token", &o.tgbot.bot_token, " Bot Token");
+        need(errs, "tgbot.chat_id", &o.tgbot.chat_id, " Chat ID");
+        if !o.tgbot.api_url.trim().is_empty() {
+            match url::Url::parse(o.tgbot.api_url.trim()) {
+                Ok(u) if matches!(u.scheme(), "http" | "https") => {}
+                _ => errs.push(field_err("tgbot.api_url", "API 地址应为 http(s)://域名[:端口][/路径]，留空使用官方地址")),
+            }
+        }
+    }
+    if o.wechat.enabled {
+        need(errs, "wechat.corp_id", &o.wechat.corp_id, " Corp ID");
+        need(errs, "wechat.corp_secret", &o.wechat.corp_secret, " Corp Secret");
+        need(errs, "wechat.agent_id", &o.wechat.agent_id, " Agent ID");
+    }
+    if o.email.enabled {
+        need(errs, "email.server", &o.email.server, " SMTP 服务器");
+        if let Err(e) = notifier::email::parse_addresses(&o.email) {
+            let field = if e.starts_with("SMTP") { "email.username" } else { "email.to" };
+            errs.push(field_err(field, e));
+        }
+    }
+    if o.log.enabled {
+        need(errs, "log.log_dir", &o.log.log_dir, "日志目录");
+        tpl(errs, "log.tpl".into(), &o.log.tpl);
+    }
 }
 
 /// Parse and validate. `strict` turns soft problems (missing TLS files, unknown theme) into errors;
@@ -536,4 +596,31 @@ pub fn from_file(path: &str) -> Result<(String, Config)> {
 
 pub fn test_from_file(path: &str) -> Result<()> {
     from_file(path).map(|_| ())
+}
+
+#[cfg(test)]
+mod notify_validation_tests {
+    use super::parse;
+
+    fn fields(src: &str) -> Vec<String> {
+        parse(src, true).err().unwrap_or_default().into_iter().filter_map(|e| e.field).collect()
+    }
+
+    #[test]
+    fn enabled_channels_are_checked() {
+        let base = include_str!("../../config.toml");
+        assert!(parse(base, true).is_ok(), "the shipped sample must load");
+        let bad_tpl = format!("{base}\n[tgbot]\nenabled = true\nbot_token = \"1:x\"\nchat_id = \"1\"\ntitle = \"\"\nonline_tpl = \"{{{{ host.alias \"\noffline_tpl = \"\"\ncustom_tpl = \"\"\n");
+        // a table may appear only once: replace the sample's [tgbot] instead of appending
+        let bad_tpl = bad_tpl.replacen("[tgbot]\n# 开关 true 打开\nenabled = false", "[tgbot_sample_disabled]\nenabled = false", 1);
+        assert!(fields(&bad_tpl).contains(&"tgbot.online_tpl".to_string()), "{:?}", fields(&bad_tpl));
+        let no_token = base.replacen("# 开关 true 打开\nenabled = false", "enabled = true", 1);
+        assert!(fields(&no_token).contains(&"tgbot.bot_token".to_string()));
+        let bad_mail = base
+            .replacen("[email]\nenabled = false", "[email]\nenabled = true", 1)
+            .replacen("to = \"user1@email.com;user2@email.com\"", "to = \"nope\"", 1);
+        assert_eq!(fields(&bad_mail), vec!["email.to".to_string()]);
+        let good_mail = base.replacen("[email]\nenabled = false", "[email]\nenabled = true", 1);
+        assert!(parse(&good_mail, true).is_ok(), "two ;-separated recipients are valid");
+    }
 }

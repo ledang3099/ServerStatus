@@ -8,13 +8,13 @@
 // def:    程序使用的默认值（字段缺省时）
 (function () {
   const NOTIFY_TPL_HELP =
-    '模板语法见 minijinja；可用 {{config.title}}、{{host.xxx}}（字段见状态 JSON）、{{ip_info.query}}、{{sys_info.host_name}} 等占位符。';
+    '模板语法见 minijinja；可用 {{config.title}}、{{host.alias}}（状态页显示名，后台改名后为新名称）、{{host.name}}（节点标识，注册组节点为机器 ID）、{{host.location}}、{{host.xxx}}（字段见状态 JSON）、{{ip_info.query}}、{{sys_info.host_name}} 等占位符。';
 
   const notifierCommon = (prefix) => [
     { path: [prefix, 'title'], label: '标题', type: 'text', def: '', effect: 'now', help: '模板中通过 {{config.title}} 引用' },
     { path: [prefix, 'online_tpl'], label: '上线模板', type: 'multiline', rows: 3, def: '', effect: 'now', help: NOTIFY_TPL_HELP },
     { path: [prefix, 'offline_tpl'], label: '下线模板', type: 'multiline', rows: 3, def: '', effect: 'now', help: NOTIFY_TPL_HELP },
-    { path: [prefix, 'custom_tpl'], label: '自定义告警模板', type: 'multiline', rows: 8, def: '', effect: 'now', help: '每个通知周期对每台在线节点渲染一次；渲染结果为空则不发送。置空可停用自定义告警，只保留上下线通知。' },
+    { path: [prefix, 'custom_tpl'], label: '自定义告警模板', type: 'multiline', rows: 8, def: '', effect: 'now', help: '资源告警：每个通知周期（「状态与时间」中的通知间隔）对每台在线节点渲染一次，结果为空则不发送，条件持续满足时每个周期都会发送。置空可停用，只保留上下线通知。常用条件：CPU {% if host.cpu > 90 %}；内存 {% if host.memory_total and host.memory_used / host.memory_total > 0.9 %}；硬盘 {% if host.hdd_total and host.hdd_used / host.hdd_total > 0.9 %}；负载 {% if host.load_1 > 4 %}。' },
   ];
 
   window.SSR_SCHEMA = {
@@ -62,7 +62,8 @@
         fields: [
           { path: ['tgbot', 'enabled'], label: '启用', type: 'bool', def: false, effect: 'now' },
           { path: ['tgbot', 'bot_token'], label: 'Bot Token', type: 'secret', def: '', effect: 'now', clearTo: '' },
-          { path: ['tgbot', 'chat_id'], label: 'Chat ID', type: 'text', def: '', effect: 'now', help: '接收通知的会话 ID' },
+          { path: ['tgbot', 'chat_id'], label: 'Chat ID', type: 'text', def: '', effect: 'now', help: '接收通知的会话 ID：个人为数字 ID，群组为 -100 开头的 ID，频道可填 @频道名。机器人需先被拉进群组/频道。' },
+          { path: ['tgbot', 'api_url'], label: 'Bot API 地址', type: 'text', def: '', effect: 'now', optional: true, help: '留空使用 https://api.telegram.org。服务器无法直连 Telegram 时，填写 Bot API 反向代理地址（如 https://tg.example.com）。' },
           ...notifierCommon('tgbot'),
         ],
       },

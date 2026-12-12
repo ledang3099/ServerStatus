@@ -911,6 +911,7 @@
         grid.append(ed);
       }
       card.append(grid);
+      if (['tgbot', 'wechat', 'email', 'log'].includes(s.id)) card.append(notifyTestRow(s.id));
       if (s.id === 'admin') card.append(h('p', { class: 'help mt' }, '修改管理员密码、轮换会话密钥请到 ', h('a', { href: '#/account' }, '账户与安全'), '。'));
       if (s.id === 'server') card.append(h('p', { class: 'help mt' }, 'Client 上报地址（server_url）与安装入口地址在 ', h('a', { href: '#/addr' }, '对外地址'), ' 页设置。'));
       if (s.id === 'appearance') {
@@ -938,6 +939,29 @@
     } }, '保存');
     wrap.append(h('div', { class: 'savebar' }, saveBtn, h('button', { class: 'btn', type: 'button', onclick: again }, '放弃修改'),
       h('span', { class: 'info', text: '保存前会重新校验整个配置并备份原文件；蓝色边框为已修改字段。' })));
+  }
+
+  // "send test message" for one notification channel; uses the saved (running) configuration
+  function notifyTestRow(kind) {
+    const out = h('div', { class: 'test-out' });
+    const btn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+      btn.disabled = true;
+      out.className = 'test-out';
+      out.textContent = '发送中…';
+      try {
+        const d = await api('POST', 'notify/test', { kind });
+        out.className = 'test-out ok';
+        out.textContent = '✔ 已送达\n' + (d.detail || '');
+      } catch (e) {
+        if (e.silent) return;
+        out.className = 'test-out bad';
+        out.textContent = '✘ ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    } }, '发送测试消息');
+    return h('div', { class: 'mt' }, btn,
+      h('span', { class: 'help', text: '  使用已保存的配置，发送一条“测试节点上线”的消息；修改后请先保存。' }), out);
   }
 
   function renderArrayPage(wrap, spec, extraFields, again) {
@@ -976,6 +1000,7 @@
     const card = h('div', { class: 'card' }, h('h2', {}, spec.title, effectTag(spec.effect)), h('p', { class: 'help', text: spec.intro }));
     if (extraEditors.length) card.append(h('div', { class: 'grid' }, extraEditors), h('h3', { text: '接收器' }));
     card.append(list, h('div', { class: 'mt' }, h('button', { class: 'btn', type: 'button', onclick: () => { items.push(blank()); draw(); } }, '+ 添加')));
+    if (spec === S.arrays.receiver) card.append(notifyTestRow('webhook'));
     wrap.append(card);
 
     const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: async () => {

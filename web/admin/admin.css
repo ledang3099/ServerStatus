@@ -138,3 +138,7 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .nowrap { white-space: nowrap; }
 .right { text-align: right; }
 .mt { margin-top: 12px; }
+.test-out { margin-top: 8px; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; }
+.test-out:empty { display: none; }
+.test-out.ok { color: #166534; }
+.test-out.bad { color: #b91c1c; }

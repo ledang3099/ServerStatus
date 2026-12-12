@@ -100,6 +100,7 @@ fn create_app_router() -> Router {
         .route("/admin/api/group/delete", post(admin::api::delete_group))
         .route("/admin/api/install", get(admin::api::install_info))
         .route("/admin/api/install/rotate", post(admin::api::rotate_group_key))
+        .route("/admin/api/notify/test", post(admin::api::notify_test))
         .route("/admin", get(assets::admin_index_handler))
         .route("/admin/", get(assets::admin_index_handler));
 

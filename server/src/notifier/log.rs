@@ -1,5 +1,6 @@
 #![deny(warnings)]
-use anyhow::Result;
+// Modified in this fork: an unusable log directory is reported instead of panicking.
+use anyhow::{anyhow, Result};
 use chrono::Local;
 use minijinja::context;
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,7 @@ use tokio::fs::OpenOptions;
 use tokio::io::AsyncWriteExt;
 
 use crate::jinja::{add_template, render_template};
-use crate::notifier::{Event, HostStat, NOTIFIER_HANDLE};
+use crate::notifier::{sample_host, Event, HostStat, SendFut, TEST_PREFIX};
 
 const KIND: &str = "log";
 
@@ -26,13 +27,11 @@ pub struct Log {
 
 impl Log {
     pub fn new(cfg: &'static Config) -> Self {
-        let o = Self { config: cfg };
-
-        add_template(KIND, "tpl", o.config.tpl.clone());
-
-        // build dir
-        fs::create_dir_all(&cfg.log_dir).unwrap_or_else(|_| panic!("can't create dir `{}", cfg.log_dir));
-        o
+        add_template(KIND, "tpl", cfg.tpl.clone());
+        if let Err(e) = fs::create_dir_all(&cfg.log_dir) {
+            error!("log notifier: can't create dir `{}`: {e}", cfg.log_dir);
+        }
+        Self { config: cfg }
     }
 }
 
@@ -41,54 +40,47 @@ impl crate::notifier::Notifier for Log {
         KIND
     }
 
-    fn send_notify(&self, content: String) -> Result<()> {
-        if content.is_empty() {
-            return Ok(());
-        }
-
+    fn deliver(&self, mut content: String) -> SendFut {
         let dt = Local::now().format("%Y-%m-%d").to_string();
-        let log_file = Path::new(&self.config.log_dir)
-            .join(format!("ssr.log.{dt}"))
-            .to_string_lossy()
-            .to_string();
-
-        let handle = NOTIFIER_HANDLE.lock().unwrap().as_ref().unwrap().clone();
-        handle.spawn(async move {
-            //
+        let log_file = Path::new(&self.config.log_dir).join(format!("ssr.log.{dt}"));
+        Box::pin(async move {
+            if !content.ends_with('\n') {
+                content.push('\n');
+            }
             let mut file = OpenOptions::new()
                 .create(true)
-                .write(true)
                 .append(true)
                 .open(&log_file)
                 .await
-                .unwrap_or_else(|_| panic!("can't create log `{log_file}"));
-
-            let _ = file
-                .write(content.as_bytes())
+                .map_err(|e| anyhow!("无法打开日志文件 {}：{e}", log_file.display()))?;
+            file.write_all(content.as_bytes())
                 .await
-                .unwrap_or_else(|_| panic!("can't write log `{log_file}"));
+                .map_err(|e| anyhow!("无法写入日志文件 {}：{e}", log_file.display()))?;
+            file.flush().await?;
+            Ok(format!("已写入 {}", log_file.display()))
+        })
+    }
 
-            if !content.ends_with('\n') {
-                let _ = file
-                    .write(b"\n")
-                    .await
-                    .unwrap_or_else(|_| panic!("can't write log `{log_file}"));
-            }
-
-            file.flush()
-                .await
-                .unwrap_or_else(|_| panic!("can't flush log `{log_file}"));
-        });
-        Ok(())
+    fn test(&self) -> SendFut {
+        let host = sample_host();
+        let s = render_template(
+            KIND,
+            "tpl",
+            context!(event => Event::NodeUp, host => host, config => self.config),
+            true,
+        )
+        .unwrap_or_default();
+        self.deliver(format!("{TEST_PREFIX}{s}"))
     }
 
     fn notify(&self, e: &Event, stat: &HostStat) -> Result<()> {
-        render_template(
+        let content = render_template(
             self.kind(),
             "tpl",
             context!(event => e, host => stat, config => self.config, ip_info => stat.ip_info, sys_info => stat.sys_info),
             true,
         )
-        .map(|content| self.send_notify(content).unwrap())
+        .unwrap_or_default();
+        self.send_notify(content)
     }
 }

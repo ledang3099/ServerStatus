@@ -5,7 +5,7 @@ use anyhow::Result;
 use chrono::{Datelike, Local, Timelike};
 use once_cell::sync::OnceCell;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::fs::File;
@@ -204,12 +204,16 @@ impl StatsMgr {
         let (notifier_tx, notifier_rx) = sync_channel(512);
 
         let stat_map = self.stat_map.clone();
+        // dynamic nodes removed by group_gc after their NodeDown went out: a later report from
+        // one of them is a NodeUp although no previous stat is left to compare with
+        let down_gone: Arc<Mutex<HashSet<String>>> = Arc::default();
 
         // stat_rx thread
         thread::spawn({
             let hosts_map = hosts_map_base.clone();
             let stat_map = stat_map.clone();
             let notifier_tx = notifier_tx.clone();
+            let down_gone = down_gone.clone();
 
             move || loop {
                 while let Ok(mut stat) = stat_rx.recv() {
@@ -278,6 +282,11 @@ impl StatsMgr {
                             stat_t.alias = info.alias.clone();
                         }
                         stat_t.base_alias = stat_t.alias.clone();
+                        // admin display name right away: a NodeUp sent below must not wait for
+                        // the timer thread to apply it
+                        if let Some(p) = cfg.node_profiles.get(&stat_t.name).filter(|p| !p.display_name.is_empty()) {
+                            stat_t.alias = p.display_name.clone();
+                        }
 
                         info.latest_ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
                         stat_t.latest_ts = info.latest_ts;
@@ -324,6 +333,10 @@ impl StatsMgr {
                                 if stat_t.notify && (pre_stat.latest_ts + cfg.offline_threshold < stat_t.latest_ts) {
                                     notify_up = true;
                                 }
+                            } else if let Ok(mut d) = down_gone.lock() {
+                                if d.remove(&stat_t.name) && stat_t.notify {
+                                    notify_up = true;
+                                }
                             }
                             let arc_stat = Arc::new(stat.into_owned());
                             if notify_up {
@@ -345,6 +358,7 @@ impl StatsMgr {
             let hosts_map = hosts_map_base.clone();
             let stat_map = stat_map.clone();
             let notifier_tx = notifier_tx.clone();
+            let down_gone = down_gone.clone();
             let mut latest_notify_ts = 0_u64;
             let mut latest_save_ts = 0_u64;
             let mut latest_group_gc = 0_u64;
@@ -367,7 +381,21 @@ impl StatsMgr {
                     }
                     //
                     if let Ok(mut sm) = stat_map.lock() {
-                        sm.retain(|_, o| o.gid.is_empty() || o.latest_ts + cfg.group_gc >= now);
+                        let mut gone = down_gone.lock().ok();
+                        sm.retain(|name, o| {
+                            // an offline dynamic node stays until its NodeDown went out (`disabled`
+                            // is set when it is sent); otherwise group_gc <= notify_interval could
+                            // drop it first and neither NodeDown nor the later NodeUp would fire
+                            let keep = o.gid.is_empty() || o.latest_ts + cfg.group_gc >= now || (o.notify && !o.disabled);
+                            if !keep && o.notify {
+                                if let Some(g) = gone.as_mut() {
+                                    if g.len() < 100_000 {
+                                        g.insert(name.clone());
+                                    }
+                                }
+                            }
+                            keep
+                        });
                     }
                 }
 

@@ -66,20 +66,29 @@ notify_interval = 30
 enabled = false
 bot_token = "<tg bot token>"
 chat_id = "<chat id>"
+# 可选：Bot API 地址，留空使用 https://api.telegram.org；服务器无法直连 Telegram 时填反向代理地址
+api_url = ""
 # host 可用字段见 payload.rs 文件 HostStat 结构, {{host.xxx}} 为占位变量
-# 例如 host.name 可替换为 host.alias，大家根据自己的喜好来编写通知消息
+# host.alias 是状态页显示的名称（后台改名后为新名称；注册组节点默认是主机名），
+# host.name 是节点标识（注册组节点为 32 位机器 ID），通知里一般用 host.alias
 # {{ip_info.query}} 主机 ip, {{sys_info.host_name}} 主机 hostname，见 server_status.proto
 title = "❗<b>Server Status</b>"
-online_tpl =  "{{config.title}} \n😆 {{host.location}} {{host.name}} 主机恢复上线啦"
-offline_tpl = "{{config.title}} \n😱 {{host.location}} {{host.name}} 主机已经掉线啦"
-# custom 模板置空则停用自定义告警，只保留上下线通知
+online_tpl =  "{{config.title}} \n😆 {{host.location}} {{host.alias}} 主机恢复上线啦"
+offline_tpl = "{{config.title}} \n😱 {{host.location}} {{host.alias}} 主机已经掉线啦"
+# custom 模板：资源告警。每个通知周期（notify_interval）对每台在线节点渲染一次，结果为空不发送；
+# 条件持续满足时每个周期都会发送。置空则停用自定义告警，只保留上下线通知。
+# 先判断总量非 0（缺少该指标的节点上报 0），避免除零导致整条告警渲染失败。
 custom_tpl = """
-{% if host.memory_used / host.memory_total > 0.5  %}
-<pre>😲 {{host.name}} 主机内存使用率超50%, 当前{{ (100 * host.memory_used / host.memory_total) | round }}%  </pre>
+{% if host.cpu > 90 %}
+<pre>😲 {{host.alias}} 主机 CPU 使用率超90%, 当前{{ host.cpu | round }}%</pre>
 {% endif %}
 
-{% if host.hdd_used / host.hdd_total  > 0.5  %}
-<pre>😲 {{host.name}} 主机硬盘使用率超50%, 当前{{ (100 * host.hdd_used / host.hdd_total) | round }}% </pre>
+{% if host.memory_total and host.memory_used / host.memory_total > 0.9 %}
+<pre>😲 {{host.alias}} 主机内存使用率超90%, 当前{{ (100 * host.memory_used / host.memory_total) | round }}%  </pre>
+{% endif %}
+
+{% if host.hdd_total and host.hdd_used / host.hdd_total > 0.9 %}
+<pre>😲 {{host.alias}} 主机硬盘使用率超90%, 当前{{ (100 * host.hdd_used / host.hdd_total) | round }}% </pre>
 {% endif %}
 """
 ###################### tgbot end ##########################
@@ -99,15 +108,15 @@ corp_id = "<corp id>"
 corp_secret = "<corp secret>"
 agent_id = "<agent id>"
 title = "❗Server Status"
-online_tpl  = "{{config.title}} \n😆 {{host.location}} 的 {{host.name}} 主机恢复上线啦"
-offline_tpl = "{{config.title}} \n😱 {{host.location}} 的 {{host.name}} 主机已经掉线啦"
+online_tpl  = "{{config.title}} \n😆 {{host.location}} 的 {{host.alias}} 主机恢复上线啦"
+offline_tpl = "{{config.title}} \n😱 {{host.location}} 的 {{host.alias}} 主机已经掉线啦"
 custom_tpl = """
-{% if host.memory_used / host.memory_total > 0.8  %}
-😲 {{host.name}} 主机内存使用率超80%
+{% if host.memory_total and host.memory_used / host.memory_total > 0.8 %}
+😲 {{host.alias}} 主机内存使用率超80%
 {% endif %}
 
-{% if host.hdd_used / host.hdd_total > 0.8  %}
-😲 {{host.name}} 主机硬盘使用率超80%
+{% if host.hdd_total and host.hdd_used / host.hdd_total > 0.8 %}
+😲 {{host.alias}} 主机硬盘使用率超80%
 {% endif %}
 """
 ###################### wechat end ##########################
@@ -121,15 +130,15 @@ password = "***"
 to = "user1@email.com;user2@email.com"
 subject = "ServerStatus Notification"
 title = "❗<b>Server Status</b><br/>"
-online_tpl  = "{{config.title}} 😆 {{host.location}} 的 {{host.name}} 主机恢复上线啦"
-offline_tpl = "{{config.title}} 😱 {{host.location}} 的 {{host.name}} 主机已经掉线啦"
+online_tpl  = "{{config.title}} 😆 {{host.location}} 的 {{host.alias}} 主机恢复上线啦"
+offline_tpl = "{{config.title}} 😱 {{host.location}} 的 {{host.alias}} 主机已经掉线啦"
 custom_tpl = """
-{% if host.memory_used / host.memory_total > 0.8  %}
-<pre>😲 {{host.name}} 主机内存使用率超80%, 当前{{ (100 * host.memory_used / host.memory_total) | round }}%  </pre>
+{% if host.memory_total and host.memory_used / host.memory_total > 0.8 %}
+<pre>😲 {{host.alias}} 主机内存使用率超80%, 当前{{ (100 * host.memory_used / host.memory_total) | round }}%  </pre>
 {% endif %}
 
-{% if host.hdd_used / host.hdd_total > 0.8  %}
-<pre>😲 {{host.name}} 主机硬盘使用率超80%, 当前{{ (100 * host.hdd_used / host.hdd_total) | round }}% </pre>
+{% if host.hdd_total and host.hdd_used / host.hdd_total > 0.8 %}
+<pre>😲 {{host.alias}} 主机硬盘使用率超80%, 当前{{ (100 * host.hdd_used / host.hdd_total) | round }}% </pre>
 {% endif %}
 """
 
@@ -172,19 +181,19 @@ enabled = false
           let msgs = [];
           let memory_usage = round(host.memory_used * 100.0 / host.memory_total);
           if memory_usage > threshold {
-             msgs.push(`😲 ${host.location} ${host.name} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
+             msgs.push(`😲 ${host.location} ${host.alias} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
           }
           let hdd_usage = round(host.hdd_used * 100.0 / host.hdd_total);
           if hdd_usage > threshold {
-              msgs.push(`😲 ${host.location} ${host.name} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
+              msgs.push(`😲 ${host.location} ${host.alias} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
           }
           message = join(msgs, "\\n");
       },
       "NodeDown" => {   // 掉线
-          message = `😱 ${host.location} ${host.name} 主机已经掉线啦`;
+          message = `😱 ${host.location} ${host.alias} 主机已经掉线啦`;
       },
       "NodeUp" => {     // 上线
-          message = `😆 ${host.location} ${host.name} 主机恢复上线啦`;
+          message = `😆 ${host.location} ${host.alias} 主机恢复上线啦`;
       }
     }
 
@@ -214,19 +223,19 @@ enabled = false
           let msgs = [];
           let memory_usage = round(host.memory_used * 100.0 / host.memory_total);
           if memory_usage > threshold {
-             msgs.push(`😲 ${host.location} ${host.name} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
+             msgs.push(`😲 ${host.location} ${host.alias} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
           }
           let hdd_usage = round(host.hdd_used * 100.0 / host.hdd_total);
           if hdd_usage > threshold {
-              msgs.push(`😲 ${host.location} ${host.name} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
+              msgs.push(`😲 ${host.location} ${host.alias} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
           }
           message = join(msgs, "\\n");
       },
       "NodeDown" => {   // 掉线
-          message = `😱 ${host.location} ${host.name} 主机已经掉线啦`;
+          message = `😱 ${host.location} ${host.alias} 主机已经掉线啦`;
       },
       "NodeUp" => {     // 上线
-          message = `😆 ${host.location} ${host.name} 主机恢复上线啦`;
+          message = `😆 ${host.location} ${host.alias} 主机恢复上线啦`;
       }
     }
 
@@ -248,19 +257,19 @@ enabled = false
           let msgs = [];
           let memory_usage = round(host.memory_used * 100.0 / host.memory_total);
           if memory_usage > threshold {
-             msgs.push(`😲 ${host.location} ${host.name} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
+             msgs.push(`😲 ${host.location} ${host.alias} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
           }
           let hdd_usage = round(host.hdd_used * 100.0 / host.hdd_total);
           if hdd_usage > threshold {
-              msgs.push(`😲 ${host.location} ${host.name} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
+              msgs.push(`😲 ${host.location} ${host.alias} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
           }
           message = join(msgs, "\\n");
       },
       "NodeDown" => {   // 掉线
-          message = `😱 ${host.location} ${host.name} 主机已经掉线啦`;
+          message = `😱 ${host.location} ${host.alias} 主机已经掉线啦`;
       },
       "NodeUp" => {     // 上线
-          message = `😆 ${host.location} ${host.name} 主机恢复上线啦`;
+          message = `😆 ${host.location} ${host.alias} 主机恢复上线啦`;
       }
     }
 
@@ -289,19 +298,19 @@ enabled = false
           let msgs = [];
           let memory_usage = round(host.memory_used * 100.0 / host.memory_total);
           if memory_usage > threshold {
-             msgs.push(`😲 ${host.location} ${host.name} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
+             msgs.push(`😲 ${host.location} ${host.alias} 主机内存使用率超${threshold}%, 当前 ${memory_usage}%`);
           }
           let hdd_usage = round(host.hdd_used * 100.0 / host.hdd_total);
           if hdd_usage > threshold {
-              msgs.push(`😲 ${host.location} ${host.name} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
+              msgs.push(`😲 ${host.location} ${host.alias} 主机硬盘使用率超${threshold}%, 当前 ${hdd_usage}%`);
           }
           message = join(msgs, "\\n");
       },
       "NodeDown" => {   // 掉线
-          message = `😱 ${host.location} ${host.name} 主机已经掉线啦`;
+          message = `😱 ${host.location} ${host.alias} 主机已经掉线啦`;
       },
       "NodeUp" => {     // 上线
-          message = `😆 ${host.location} ${host.name} 主机恢复上线啦`;
+          message = `😆 ${host.location} ${host.alias} 主机恢复上线啦`;
       }
     }
 

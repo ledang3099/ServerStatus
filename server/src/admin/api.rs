@@ -712,6 +712,43 @@ pub async fn delete_group(_s: AdminSession, JsonBody(req): JsonBody<IdReq>) -> A
     ok(json!({ "ok": true, "version": c.version }))
 }
 
+// ---------------------------------------------------------------- notifications
+
+#[derive(Deserialize)]
+pub struct NotifyTestReq {
+    kind: String,
+}
+
+/// Send a test message through one running channel (the saved configuration) and report the
+/// provider's answer, e.g. Telegram's "chat not found".
+pub async fn notify_test(_s: AdminSession, JsonBody(req): JsonBody<NotifyTestReq>) -> ApiResult {
+    let name = match req.kind.as_str() {
+        "tgbot" => "Telegram",
+        "wechat" => "企业微信",
+        "email" => "邮件",
+        "log" => "事件日志",
+        "webhook" => "Webhook",
+        _ => return Err(err(StatusCode::BAD_REQUEST, "bad_kind", "未知的通知方式")),
+    };
+    let fut = {
+        let list = runtime::notifiers();
+        let list = list.lock().unwrap();
+        list.iter().find(|n| n.kind() == req.kind).map(|n| n.test())
+    };
+    let Some(fut) = fut else {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "not_enabled",
+            format!("{name}未启用：请先勾选“启用”并保存，再发送测试消息"),
+        ));
+    };
+    match tokio::time::timeout(std::time::Duration::from_secs(30), fut).await {
+        Ok(Ok(detail)) => ok(json!({ "ok": true, "detail": detail })),
+        Ok(Err(e)) => Err(err(StatusCode::BAD_GATEWAY, "send_failed", format!("{name}发送失败：{e:#}"))),
+        Err(_) => Err(err(StatusCode::GATEWAY_TIMEOUT, "timeout", format!("{name}发送超时（30 秒）"))),
+    }
+}
+
 // ---------------------------------------------------------------- install
 
 #[derive(Deserialize)]
