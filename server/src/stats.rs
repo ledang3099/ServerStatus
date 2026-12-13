@@ -520,6 +520,9 @@ impl StatsMgr {
                 let (e, stat) = msg;
                 let notify_list = &*notifies.lock().unwrap();
                 trace!("recv notify => {e:?}, {stat:?}");
+                if !matches!(e, Event::Custom) {
+                    crate::notifier::alert_reset(&stat.name);
+                }
                 for n in notify_list {
                     trace!("{} notify {:?} => {:?}", n.kind(), e, stat);
                     n.notify(&e, &stat);

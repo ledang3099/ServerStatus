@@ -57,8 +57,12 @@ group_gc = 30
 workspace = "/opt/ServerStatus"
 
 # 不开启告警，可忽略后面配置，或者删除不需的通知方式
-# 告警间隔默认为30s
+# 通知检查间隔，默认 30s（上下线与资源告警都按这个周期检查）
 notify_interval = 30
+# 资源告警（下面各通道的 custom 模板 / webhook 脚本）需连续满足多少秒才推送，默认 120；0 = 首次满足即发送
+alert_duration = 120
+# 告警发出后条件仍持续时的重复提醒间隔（秒），0 = 恢复前不再重复（默认）
+alert_repeat = 0
 # https://core.telegram.org/bots/api
 # https://jinja.palletsprojects.com/en/3.0.x/templates/#if
 [tgbot]
@@ -75,8 +79,9 @@ api_url = ""
 title = "❗<b>Server Status</b>"
 online_tpl =  "{{config.title}} \n😆 {{host.location}} {{host.alias}} 主机恢复上线啦"
 offline_tpl = "{{config.title}} \n😱 {{host.location}} {{host.alias}} 主机已经掉线啦"
-# custom 模板：资源告警。每个通知周期（notify_interval）对每台在线节点渲染一次，结果为空不发送；
-# 条件持续满足时每个周期都会发送。置空则停用自定义告警，只保留上下线通知。
+# custom 模板：资源告警。每个通知周期（notify_interval）对每台在线节点渲染一次，结果非空即“条件满足”；
+# 连续满足 alert_duration 秒后发送一次，之后按 alert_repeat 决定是否重复，结果为空即视为恢复。
+# 置空则停用自定义告警，只保留上下线通知。
 # 先判断总量非 0（缺少该指标的节点上报 0），避免除零导致整条告警渲染失败。
 custom_tpl = """
 {% if host.cpu > 90 %}

@@ -114,6 +114,8 @@ def main():
                                                    "arrays": [{"path": p, "items": i} for p, i in arrays]})
 
     mock = "http://host.docker.internal:%d" % MOCK
+    tpl1 = ('{% if host.memory_total and host.memory_used / host.memory_total > 0.01 %}'
+            '<pre>😲 {{host.alias}} 内存使用率 {{ (100 * host.memory_used / host.memory_total) | round }}% 超过 1%</pre>{% endif %}')
     hook = [{"enabled": True, "url": mock + "/hook", "headers": {"content-type": "application/json"}, "timeout": 5,
              "script": '[true, #{event: event, name: host.name, alias: host.alias, memory_used: host.memory_used, at: now_str()}]'}]
 
@@ -142,10 +144,9 @@ def main():
     A.chk(res, s == 409, "通道未启用时提示先启用并保存")
     s, r = save([(["tgbot", "enabled"], True), (["tgbot", "bot_token"], TOKEN), (["tgbot", "chat_id"], "10002"),
                  (["tgbot", "api_url"], mock + "/tg"),
-                 (["tgbot", "custom_tpl"], '{% if host.memory_total and host.memory_used / host.memory_total > 0.01 %}'
-                                           '<pre>😲 {{host.alias}} 内存使用率 {{ (100 * host.memory_used / host.memory_total) | round }}% 超过 1%</pre>{% endif %}'),
+                 (["tgbot", "custom_tpl"], tpl1), (["alert_duration"], 60), (["alert_repeat"], 0),
                  (["webhook", "enabled"], True)], [(["webhook", "receiver"], hook)])
-    A.chk(res, s == 200, "启用 Telegram（api_url 指向模拟 Bot API，资源告警阈值设为内存 >1%）与 Webhook，保存成功")
+    A.chk(res, s == 200, "启用 Telegram（api_url 指向模拟 Bot API，资源告警阈值设为内存 >1%，持续 60 秒）与 Webhook，保存成功")
     s, r = h.req("POST", "/admin/api/notify/test", {"kind": "tgbot"})
     log(f"  Chat ID 错误：HTTP {s} {r.get('message')}")
     A.chk(res, s == 502 and "chat not found" in r.get("message", ""), "Chat ID 错误时显示 Telegram 的原始错误（chat not found）")
@@ -174,15 +175,37 @@ def main():
     sh(f"docker run -d --name {CLI} --network ssr-net -v ssr-target-dev:/t:ro -w /root debian:trixie "
        f"{B}/stat_client -a http://{SRV}:8080/report -g default -p {key} --alias notify-node --disable-ping")
     t0 = time.time()
-    ts, text = wait_msg("telegram", lambda t: "内存使用率" in t, t0, 80)
-    log(f"  资源告警（{(ts or 0) - t0:.0f} 秒）：{text!r}")
+    ts, text = wait_msg("telegram", lambda t: "内存使用率" in t, t0, 150)
+    delay = (ts or 0) - t0
+    log(f"  资源告警（Client 启动后 {delay:.0f} 秒，alert_duration=60）：{text!r}")
     A.chk(res, bool(text) and "超过 1%" in text and "notify-node" in text, "资源超阈值 → Telegram 收到告警（含节点显示名与当前使用率）")
+    A.chk(res, bool(text) and delay >= 60, "条件需连续满足 alert_duration（60 秒）才推送，不在首次检查时立即发送")
     ts2, body = wait_msg("webhook", lambda t: '"Custom"' in t, t0, 40)
     A.chk(res, bool(body), "资源超阈值 → Webhook 收到 Custom 事件")
     nid = json.loads(body)["name"] if body else ""
     log(f"  节点标识 {nid}")
-    _, again = wait_msg("telegram", lambda t: "内存使用率" in t, (ts or t0) + 1, 70)
-    A.chk(res, bool(again), "条件持续满足时，下一个通知周期再次发送（原版行为）")
+    _, again = wait_msg("telegram", lambda t: "内存使用率" in t, (ts or t0) + 1, 100)
+    _, hook_again = wait_msg("webhook", lambda t: '"Custom"' in t, (ts2 or t0) + 1, 1)
+    log(f"  之后 100 秒内重复告警：Telegram {again!r}，Webhook {hook_again!r}")
+    A.chk(res, not again and not hook_again, "条件持续满足时不再每 30 秒重复推送（alert_repeat=0：恢复前只发一次）")
+
+    save([(["alert_repeat"], 60)])
+    t1 = time.time()
+    ts, again = wait_msg("telegram", lambda t: "内存使用率" in t, t1, 100)
+    log(f"  设 alert_repeat=60 后 {(ts or t1) - t1:.0f} 秒再次提醒：{again!r}")
+    A.chk(res, bool(again), "设置 alert_repeat=60 后，持续超阈值按该间隔重复提醒（保存即生效）")
+    _, again2 = wait_msg("telegram", lambda t: "内存使用率" in t, (ts or t1) + 1, 45)
+    A.chk(res, not again2, "重复提醒间隔内不重复发送")
+
+    save([(["tgbot", "custom_tpl"], "{% if host.memory_total and host.memory_used / host.memory_total > 0.999 %}<pre>内存使用率高</pre>{% endif %}"),
+          (["alert_repeat"], 0)])
+    log("  阈值改为 99.9%（条件不再满足 → 视为恢复），等待 40 秒后改回 1%")
+    time.sleep(40)
+    save([(["tgbot", "custom_tpl"], tpl1)])
+    t1 = time.time()
+    ts, again = wait_msg("telegram", lambda t: "内存使用率" in t, t1, 130)
+    log(f"  恢复后再次超阈值，{(ts or t1) - t1:.0f} 秒后告警：{again!r}")
+    A.chk(res, bool(again) and ts - t1 >= 55, "恢复后再次超阈值会重新计时，满 alert_duration 后再次告警")
 
     # stop resource alerts so the next messages are only up/down; rename the node in the admin
     save([(["tgbot", "custom_tpl"], "")])

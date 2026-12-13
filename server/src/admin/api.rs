@@ -187,6 +187,8 @@ pub async fn get_config(_s: AdminSession) -> ApiResult {
         "effective": {
             "offline_threshold": cfg.offline_threshold,
             "notify_interval": cfg.notify_interval,
+            "alert_duration": cfg.alert_duration,
+            "alert_repeat": cfg.alert_repeat,
             "group_gc": cfg.group_gc,
             "admin_user": cfg.admin_user,
             "theme": cfg.web.theme,

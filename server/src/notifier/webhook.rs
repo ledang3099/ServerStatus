@@ -211,7 +211,17 @@ impl crate::notifier::Notifier for Webhook {
             if !r.enabled {
                 continue;
             }
-            match self.render(idx, e, stat) {
+            let res = self.render(idx, e, stat);
+            if matches!(e, Event::Custom) {
+                let firing = matches!(res, Ok(Some(_)));
+                if !super::alert_gate(&format!("{KIND}#{idx}"), &stat.name, firing) {
+                    if let Err(err) = res {
+                        error!("webhook.receiver[{idx}] ({}): {err:#}", r.url);
+                    }
+                    continue;
+                }
+            }
+            match res {
                 Ok(Some(body)) => spawn_delivery(KIND, "event", self.post(r, body)),
                 Ok(None) => {}
                 Err(err) => error!("webhook.receiver[{idx}] ({}): {err:#}", r.url),

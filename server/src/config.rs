@@ -33,6 +33,10 @@ fn default_theme() -> String {
 
 /// Lower bound the baseline silently applies to the three interval settings (seconds).
 pub const MIN_INTERVAL_SECS: u64 = 30;
+
+fn default_alert_duration() -> u64 {
+    120
+}
 /// Themes bundled in this build. `default` is always present.
 pub const THEMES: [&str; 2] = ["default", "hotaru"];
 
@@ -169,6 +173,12 @@ pub struct Config {
     pub notify_interval: u64,
     #[serde(default = "Default::default")]
     pub offline_threshold: u64,
+    /// resource alert: the condition must hold this long (seconds) before it is sent
+    #[serde(default = "default_alert_duration")]
+    pub alert_duration: u64,
+    /// resource alert: resend interval while it keeps holding; 0 = once until it recovers
+    #[serde(default = "Default::default")]
+    pub alert_repeat: u64,
     #[serde(default = "Default::default")]
     pub grpc_tls: u32,
     #[serde(default = "default_tls_dir")]

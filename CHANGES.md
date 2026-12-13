@@ -11,6 +11,7 @@
 
 ## 新增
 
+- 资源告警防抖：新增 `alert_duration`（条件需持续满足的秒数，默认 120）与 `alert_repeat`（持续期间的重复提醒间隔，默认 0 = 恢复前不重复）。原版条件持续满足时每个通知周期（30 秒）都推送一次。按通道、Webhook 接收器和节点分别计时；节点上下线时重新计时。后台「状态与时间」可修改。
 - 通知：后台每个通道增加“发送测试消息”（`POST /admin/api/notify/test`），直接显示服务商应答；Telegram 增加可选的 `api_url`（Bot API 反向代理）。已启用通道的模板、Webhook 脚本、邮箱地址与必填凭证在保存和载入时校验。原版这些地方写错会让服务端崩溃（release 为 panic=abort），且配置已写入，重启后会继续崩溃。现在各通知器都不再 panic：Telegram、企业微信返回的错误码会被检查，Webhook 遇到非 2xx 应答记为失败，错误信息中不含 Bot Token 或 access_token。注册组节点会保留到掉线通知发出之后再被清理，被清理后再次上报仍发送恢复上线通知；上线通知立即使用后台设置的显示名。示例模板改用 `host.alias`，资源告警增加 CPU 条件，并对比值做除零保护。测试见 `scripts/test/notify.py`。
 - `install-server.sh`：服务端一键安装/升级/卸载脚本（自动识别架构，下载后按 SHA256SUMS 校验；已部署时按第 4 节步骤备份后升级，保留配置）。与已移除的上游 `scripts/one-touch.sh` 无关，不引用任何上游托管地址；测试见 `scripts/test/install_server.sh`。
 - `server/src/admin/`：配置存储（toml_edit 保留注释与未知键；原子写入、备份、版本冲突检测、热载入）、管理员会话（argon2id、Cookie + CSRF、登录限速）、节点登记、对外地址与安装命令 API、下载与首报校验入口。

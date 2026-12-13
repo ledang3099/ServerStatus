@@ -37,7 +37,9 @@
         intro: '单位均为秒。低于 30 的值会被程序修正为 30（原版规则），页面显示修正后的有效值。',
         fields: [
           { path: ['offline_threshold'], label: '离线判定阈值', type: 'number', unit: '秒', def: 30, min: 0, floor: 30, effect: 'now', help: '超过该时长未收到上报即判定离线。' },
-          { path: ['notify_interval'], label: '通知间隔', type: 'number', unit: '秒', def: 30, min: 0, floor: 30, effect: 'now', help: '两次通知检查之间的最短间隔，也决定自定义告警的发送频率。' },
+          { path: ['notify_interval'], label: '通知间隔', type: 'number', unit: '秒', def: 30, min: 0, floor: 30, effect: 'now', help: '两次通知检查之间的最短间隔。上下线与资源告警都按这个周期检查。' },
+          { path: ['alert_duration'], label: '资源告警持续时长', type: 'number', unit: '秒', def: 120, min: 0, effect: 'now', help: '自定义告警（custom 模板 / Webhook 脚本）的条件需连续满足这么久才推送，短时尖峰不报。按通知间隔检查，实际在达到时长后的下一次检查发送。0 表示首次满足即发送。' },
+          { path: ['alert_repeat'], label: '资源告警重复间隔', type: 'number', unit: '秒', def: 0, min: 0, effect: 'now', help: '告警发出后条件仍持续时，每隔这么久再提醒一次。0 表示恢复前不再重复；恢复后再次超阈值会重新计时。' },
           { path: ['group_gc'], label: '动态节点清理间隔', type: 'number', unit: '秒', def: 30, min: 0, floor: 30, effect: 'now', help: '注册组（动态）节点停止上报超过该时长后从状态页移除；后台节点列表仍保留其最近出现记录。需要在状态页保留离线动态节点时请调大（例如 86400）。应大于通知间隔，否则可能收不到掉线通知。' },
         ],
       },
