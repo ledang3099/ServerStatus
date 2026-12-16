@@ -78,6 +78,7 @@ fn create_app_router() -> Router {
         .route("/map", get(http::get_map))
         .route("/i", get(admin::install::init_client))
         .route("/i/check", get(admin::install::check))
+        .route("/i/ping", get(admin::install::ping))
         .route("/dl/{file}", get(admin::install::download))
         .route("/", get(assets::index_handler))
         .layer(cors_layer);
@@ -92,6 +93,7 @@ fn create_app_router() -> Router {
         .route("/admin/api/config", get(admin::api::get_config).post(admin::api::save_config))
         .route("/admin/api/config/reload", post(admin::api::reload_config))
         .route("/admin/api/addr", get(admin::api::get_addr).post(admin::api::save_addr))
+        .route("/admin/api/addr/probe", post(admin::api::probe_addr))
         .route("/admin/api/nodes", get(admin::api::list_nodes))
         .route("/admin/api/node", post(admin::api::save_node))
         .route("/admin/api/node/forget", post(admin::api::forget_node))

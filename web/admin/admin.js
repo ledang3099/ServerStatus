@@ -454,6 +454,11 @@
     const isGroup = target.startsWith('group:');
     const c = d.commands;
     const rotateBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => rotateKey(target.slice('group:'.length)) }, '重新生成密钥');
+    const probeBox = h('div', {}, h('span', { class: 'muted', text: '检测中…' }));
+    api('POST', 'addr/probe', {}).then((r) => {
+      probeBox.replaceChildren(...r.results.map((x) => h('div', { class: x.ok ? 'test-out ok' : 'test-out bad' }, `${x.ok ? '✔' : '✘'} ${x.name}：${x.detail}`)),
+        h('div', { class: 'help', text: '从服务端本机访问上面的地址并确认应答来自本服务端。' }));
+    }).catch((e) => probeBox.replaceChildren(h('span', { class: 'muted', text: '检测失败：' + e.message })));
     const src = (s) => (s === 'config' ? h('span', { class: 'tag now', text: '已配置' }) : h('span', { class: 'tag restart', text: '按当前访问地址推导' }));
 
     wrap.replaceChildren(...[
@@ -467,8 +472,9 @@
         h('dl', { class: 'kv' },
           h('dt', { text: '安装入口地址' }), h('dd', {}, h('code', { text: d.addrs.panel_url }), ' ', src(d.addrs.panel_url_source),
             h('div', { class: 'help', text: '目标机器从这里下载安装脚本与 Client 安装包。' })),
-          h('dt', { text: 'Client 上报地址' }), h('dd', {}, h('code', { text: d.addrs.report_url }), ' ', src(d.addrs.report_url_source),
+          h('dt', { text: 'Client 上报地址' }), h('dd', {}, h('code', { text: d.addrs.report_url }), ' ', d.addrs.report_url_source === 'derived' && d.addrs.panel_url_source === 'config' ? h('span', { class: 'tag now', text: '按安装入口地址推导' }) : src(d.addrs.report_url_source),
             h('div', { class: 'help', text: 'Client 安装后实际连接的地址（写入 systemd 启动参数）。' })),
+          h('dt', { text: '可达性' }), h('dd', {}, probeBox),
           h('dt', { text: '安装目录' }), h('dd', {}, h('code', { text: d.workspace })),
           h('dt', { text: 'Client 安装包' }), h('dd', {}, d.packages.map((p) => h('div', {},
             p.present ? '✔ ' : '✘ ', h('code', { text: p.file }), p.present ? '' : h('span', { class: 'muted', text: '（缺失）' }))),
@@ -522,11 +528,13 @@
     const panel = h('input', { type: 'text', value: d.panel_url, placeholder: '留空：按访问后台的地址推导，如 https://status.example.com' });
     const preview = h('code');
     const panelPreview = h('code');
+    const panelHint = h('div', { class: 'help' });
+    const probeOut = h('div', { class: 'mt' });
     const errBox = h('div', { class: 'err-text' });
 
     function defaultPort(s) { return { http: 80, https: 443, grpc: 9394, grpcs: 9394 }[s]; }
     function compose() {
-      if (mode === 'auto') return d.resolved.report_url_source === 'derived' ? d.resolved.report_url + '（按请求推导）' : '（保存后按请求推导）';
+      if (mode === 'auto') return panel.value.trim() ? panelEffective() + '/report（按安装入口地址推导）' : (d.panel_url ? '' : d.resolved.report_url) + '（按 Client 访问安装入口的地址推导）';
       const host = domain.value.trim().includes(':') ? `[${domain.value.trim()}]` : domain.value.trim();
       const pt = port.value ? ':' + port.value : '';
       if (!changeScheme && hasUrl) return `${p.scheme}://${host}${pt}${p.path || ''}`;
@@ -545,6 +553,43 @@
         if (!Number.isInteger(n) || n < 1 || n > 65535) return '端口范围为 1–65535';
       }
       return '';
+    }
+    // what the server stores for the typed value (see normalize_panel_url)
+    function panelEffective() {
+      let v = panel.value.trim().replace(/\/+$/, '');
+      if (!v) return d.resolved.panel_url.replace(/\/$/, '');
+      if (!v.includes('://')) {
+        const hasPort = v.startsWith('[') ? /\]:\d+$/.test(v) : (v.match(/:/g) || []).length === 1;
+        v = 'http://' + v + (hasPort || !d.http_port ? '' : ':' + d.http_port);
+      }
+      return v;
+    }
+    function refreshPanelHint() {
+      panelHint.replaceChildren();
+      panelHint.className = 'help';
+      // an empty field derives the address from how the admin reached us (already mapped/proxied)
+      if (!panel.value.trim() || !d.http_port) return;
+      let u;
+      try { u = new URL(panelEffective()); } catch (e) { return; }
+      if (u.protocol === 'http:') {
+        const p = u.port ? Number(u.port) : 80;
+        if (p === d.http_port) { panelHint.textContent = `端口 ${p} 与服务端 HTTP 监听端口一致，可直接访问。`; return; }
+        panelHint.className = 'banner warn';
+        const fixed = `http://${u.host.replace(/:\d+$/, '')}:${d.http_port}`;
+        panelHint.append(`该地址访问的是 ${p} 端口，而服务端 HTTP 监听端口是 ${d.http_port}。只有前面有反向代理或端口转发（${p} → ${d.http_port}）时才能这样填，否则目标机器打不开安装命令。`,
+          h('button', { class: 'btn small', type: 'button', onclick: () => { panel.value = fixed; refresh(); } }, `改为 ${fixed}`));
+      } else if (u.protocol === 'https:') {
+        panelHint.textContent = `https 需要反向代理（Nginx、Caddy 等）为该域名提供证书，并转发到本机 HTTP 端口 ${d.http_port}；服务端自身不会为域名申请证书。`;
+      }
+    }
+    async function runProbe() {
+      probeOut.replaceChildren(h('span', { class: 'muted', text: '检测中…（从服务端本机访问已保存的地址）' }));
+      try {
+        const r = await api('POST', 'addr/probe', {});
+        probeOut.replaceChildren(...r.results.map((x) => h('div', { class: x.ok ? 'test-out ok' : 'test-out bad' },
+          `${x.ok ? '✔' : '✘'} ${x.name} ${x.url}：${x.detail}`)),
+        r.results.some((x) => !x.ok) ? h('div', { class: 'help', text: '检测从服务端本机发起。少数网络环境下本机访问不了自己的公网地址（NAT 回环），此时请在另一台机器上执行 curl -sS <安装入口地址>/i/ping 复核，返回 serverstatus 开头即正常。' }) : null);
+      } catch (e) { probeOut.replaceChildren(h('div', { class: 'test-out bad', text: '✘ ' + e.message })); }
     }
     function curScheme() { return (!changeScheme && hasUrl) ? p.scheme : scheme.value; }
     function listenFor(sc) { return sc === 'http' ? ['http_addr', d.http_addr] : (sc === 'grpc' || sc === 'grpcs') ? ['grpc_addr', d.grpc_addr] : null; }
@@ -571,7 +616,8 @@
     function refresh() {
       refreshListen();
       preview.textContent = compose();
-      panelPreview.textContent = (panel.value.trim() || d.resolved.panel_url).replace(/\/$/, '') + '/i?…';
+      panelPreview.textContent = panelEffective() + '/i?…';
+      refreshPanelHint();
       errBox.textContent = validate();
       explicitBox.classList.toggle('hidden', mode !== 'explicit');
       schemeRow.classList.toggle('hidden', !changeScheme);
@@ -613,7 +659,7 @@
         const body = { version: d.version, mode, domain: domain.value.trim(), port: port.value ? Number(port.value) : (sync ? defaultPort(curScheme()) : null), panel_url: panel.value.trim(), sync_listen: sync };
         if (mode === 'explicit' && changeScheme) { body.scheme = scheme.value; body.path = scheme.value.startsWith('http') ? (path.value || '/report') : ''; }
         const r = await api('POST', 'addr', body);
-        toast('已保存。之后生成的安装命令使用新地址：' + (r.server_url || '自动推导') + (r.restart_pending && r.restart_pending.length ? '；监听端口重启服务端后生效' : ''));
+        toast('已保存。安装入口：' + (r.panel_url || '按访问后台的地址推导') + '；上报地址：' + (r.server_url || '自动推导') + (r.restart_pending && r.restart_pending.length ? '；监听端口重启服务端后生效' : ''));
         await pageAddr();
       } catch (e) {
         errBox.textContent = e.message;
@@ -635,10 +681,14 @@
       h('div', { class: 'card' },
         h('h2', { text: '安装入口地址（[web] panel_url）' }),
         h('div', { class: 'field' }, panel,
-          h('div', { class: 'help', text: '目标机器下载安装脚本和 Client 包所用的地址，即本后台/状态页的公网地址。可与上报地址不同（例如上报走 gRPC 端口）。' })),
+          h('div', { class: 'help', text: `目标机器下载安装脚本和 Client 包所用的地址，即本后台/状态页的公网地址。只填域名（如 status.example.com）时自动补成 http://域名:${d.http_port || 'HTTP 监听端口'}；经反向代理时填完整地址，如 https://status.example.com。域名只需解析到本机 IP，服务端不按域名区分请求，无需额外绑定。` })),
+        panelHint,
         h('div', { class: 'mt' }, '安装入口预览：', panelPreview)),
       errBox,
-      h('div', { class: 'actions' }, save, h('a', { class: 'btn', href: '#/install' }, '去生成安装命令 →'))].filter(Boolean));
+      h('div', { class: 'actions' }, save,
+        h('button', { class: 'btn', type: 'button', onclick: runProbe }, '检测可达性'),
+        h('a', { class: 'btn', href: '#/install' }, '去生成安装命令 →')),
+      probeOut].filter(Boolean));
     refresh();
   }
 

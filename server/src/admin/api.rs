@@ -355,6 +355,8 @@ pub async fn get_addr(_s: AdminSession, uri: Uri, headers: HeaderMap) -> ApiResu
         "server_url": cfg.server_url,
         "parsed": parse_report_url(&cfg.server_url),
         "panel_url": cfg.web.panel_url,
+        "panel_warnings": if addrs.panel_url_source == "config" { install::panel_warnings(&addrs.panel_url) } else { vec![] },
+        "http_port": install::running_http_port(),
         "resolved": addrs,
         "grpc_addr": cfg.grpc_addr,
         "http_addr": cfg.http_addr,
@@ -435,7 +437,7 @@ pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> Ap
         }
         listen = Some((key, replace_listen_port(cur, p)));
     }
-    let panel = req.panel_url.map(|s| s.trim().trim_end_matches('/').to_string());
+    let panel = req.panel_url.map(|s| install::normalize_panel_url(&s));
     let c = store::store()
         .commit(Some(&req.version), true, |doc| {
             store::set_path(doc, &["server_url".into()], &json!(new_url))?;
@@ -448,7 +450,22 @@ pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> Ap
             Ok(())
         })
         .map_err(commit_err)?;
-    ok(json!({ "ok": true, "version": c.version, "server_url": new_url, "restart_pending": runtime::restart_pending() }))
+    ok(json!({ "ok": true, "version": c.version, "server_url": new_url, "panel_url": panel, "restart_pending": runtime::restart_pending() }))
+}
+
+/// `POST /admin/api/addr/probe` — check from this server that the install entry and report
+/// addresses resolve and reach this server.
+pub async fn probe_addr(_s: AdminSession, uri: Uri, headers: HeaderMap) -> ApiResult {
+    let addrs = install::resolve_addrs(&uri, &headers);
+    let mut out = vec![install::probe("安装入口地址", &addrs.panel_url).await];
+    let same_origin = url::Url::parse(&addrs.report_url)
+        .ok()
+        .zip(url::Url::parse(&addrs.panel_url).ok())
+        .is_some_and(|(a, b)| a.origin() == b.origin());
+    if !same_origin {
+        out.push(install::probe("Client 上报地址", &addrs.report_url).await);
+    }
+    ok(json!({ "results": out }))
 }
 
 // ---------------------------------------------------------------- nodes
@@ -803,6 +820,14 @@ pub async fn install_info(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn panel_url_normalization() {
+        // no running config in unit tests: bare input only gets a scheme
+        assert_eq!(install::normalize_panel_url(" https://a.example.com/ "), "https://a.example.com");
+        assert_eq!(install::normalize_panel_url("http://a.example.com"), "http://a.example.com");
+        assert_eq!(install::normalize_panel_url(""), "");
+    }
+
     #[test]
     fn host_port_replacement() {
         assert_eq!(

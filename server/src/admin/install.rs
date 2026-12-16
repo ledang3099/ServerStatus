@@ -77,7 +77,12 @@ pub fn resolve_addrs(uri: &Uri, headers: &HeaderMap) -> Addrs {
         (cfg.web.panel_url.trim_end_matches('/').to_string(), "config")
     };
     let (report_url, report_url_source) = if cfg.server_url.is_empty() {
-        (format!("{scheme}://{host}/report"), "derived")
+        // clients fetch the script from panel_url, so that is the origin they derive it from
+        if panel_url_source == "config" {
+            (format!("{panel_url}/report"), "derived")
+        } else {
+            (format!("{scheme}://{host}/report"), "derived")
+        }
     } else {
         (cfg.server_url.clone(), "config")
     };
@@ -346,6 +351,142 @@ pub fn packages() -> Vec<PackageInfo> {
         .collect()
 }
 
+static INSTANCE: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| super::password::random_token(12));
+
+/// `GET /i/ping` — identifies this running server, so the admin can check that a public URL
+/// really reaches it (and not a different site or a stale proxy target).
+pub async fn ping() -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], format!("serverstatus {}", *INSTANCE)).into_response()
+}
+
+/// HTTP port this server is listening on right now (falls back to the saved value).
+pub fn running_http_port() -> Option<u16> {
+    let cfg = G_CONFIG.get()?;
+    let a = super::runtime::boot().map_or(cfg.http_addr.as_str(), |b| b.http_addr.as_str());
+    a.rsplit_once(':').and_then(|(_, p)| p.parse().ok())
+}
+
+/// Normalise what the admin typed as the install entry address. A bare `host[:port]` gets
+/// `http://` and, without a port, the port the server listens on — what a host without a
+/// reverse proxy needs. Explicit `http(s)://` input is kept (a proxy may serve 80/443).
+pub fn normalize_panel_url(input: &str) -> String {
+    let s = input.trim().trim_end_matches('/');
+    if s.is_empty() || s.contains("://") {
+        return s.to_string();
+    }
+    let has_port = if let Some(end) = s.find(']') {
+        s[end + 1..].starts_with(':')
+    } else {
+        s.matches(':').count() == 1
+    };
+    match running_http_port() {
+        Some(p) if !has_port => format!("http://{s}:{p}"),
+        _ => format!("http://{s}"),
+    }
+}
+
+/// An http:// install entry whose port is not the one the server listens on only works through
+/// a reverse proxy or port forward; that is the usual reason for "the install URL can't be
+/// opened" after setting a domain without a port.
+pub fn panel_warnings(panel_url: &str) -> Vec<String> {
+    let Ok(u) = url::Url::parse(panel_url) else { return vec![] };
+    if u.scheme() != "http" {
+        return vec![];
+    }
+    let (Some(port), Some(listen), Some(host)) = (u.port_or_known_default(), running_http_port(), u.host_str()) else {
+        return vec![];
+    };
+    if port == listen {
+        return vec![];
+    }
+    vec![format!(
+        "安装入口地址 {panel_url} 访问的是 {port} 端口，而服务端 HTTP 监听端口是 {listen}：若没有反向代理或端口转发（{port} → {listen}），目标机器打不开安装命令。没有代理时请在「对外地址」改为 http://{host}:{listen}"
+    )]
+}
+
+/// Check from this server that `url` resolves and reaches *this* server.
+pub async fn probe(name: &str, url: &str) -> serde_json::Value {
+    use std::time::Duration;
+    let res = |ok: bool, detail: String| json!({ "name": name, "url": url, "ok": ok, "detail": detail });
+    let Ok(u) = url::Url::parse(url) else { return res(false, "地址格式不正确".into()) };
+    let Some(host) = u.host_str().map(|h| h.trim_start_matches('[').trim_end_matches(']').to_string()) else {
+        return res(false, "地址缺少域名".into());
+    };
+    let port = u.port_or_known_default().unwrap_or(9394);
+    let ips = match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host.as_str(), port))).await {
+        Ok(Ok(it)) => {
+            let mut v: Vec<String> = it.map(|a| a.ip().to_string()).collect();
+            v.dedup();
+            v
+        }
+        Ok(Err(e)) => return res(false, format!("域名 {host} 无法解析（{e}）：检查 DNS 解析记录是否已生效")),
+        Err(_) => return res(false, format!("域名 {host} 解析超时")),
+    };
+    let ips_s = ips.join(", ");
+    let listen = running_http_port();
+    let port_hint = match (u.scheme(), listen) {
+        ("http", Some(l)) if l != port => format!("；服务端 HTTP 监听 {l}，没有反向代理或端口转发时请把端口写成 {l}"),
+        ("https", Some(l)) => format!("；https 需要反向代理提供证书并转发到本机 {l}"),
+        _ => String::new(),
+    };
+    match u.scheme() {
+        "http" | "https" => {
+            let Ok(ping) = u.join("/i/ping") else { return res(false, "地址格式不正确".into()) };
+            let client = match reqwest::Client::builder()
+                .timeout(Duration::from_secs(6))
+                .redirect(reqwest::redirect::Policy::limited(3))
+                .build()
+            {
+                Ok(c) => c,
+                Err(e) => return res(false, format!("无法创建 HTTP 客户端：{e}")),
+            };
+            match client.get(ping).send().await {
+                Ok(r) => {
+                    let status = r.status();
+                    let body = r.text().await.unwrap_or_default();
+                    let body = body.trim();
+                    if body == format!("serverstatus {}", *INSTANCE) {
+                        res(true, format!("可访问，已确认是本服务端（{host} → {ips_s}，端口 {port}）"))
+                    } else if body.starts_with("serverstatus ") {
+                        res(false, format!("{host} → {ips_s} 端口 {port} 上是另一个 ServerStatus 服务端，不是本机：检查解析记录或反向代理的转发目标"))
+                    } else {
+                        res(false, format!("{host} → {ips_s} 端口 {port} 有服务应答（HTTP {}），但不是本服务端：检查反向代理是否转发到本机 HTTP 端口{port_hint}", status.as_u16()))
+                    }
+                }
+                Err(e) => {
+                    let e = e.without_url();
+                    // the innermost cause is the useful part ("Connection refused", certificate errors)
+                    let mut chain = e.to_string();
+                    let mut src = std::error::Error::source(&e);
+                    while let Some(s) = src {
+                        chain = s.to_string();
+                        src = s.source();
+                    }
+                    let why = if e.is_timeout() {
+                        format!("连接 {port} 端口超时：检查防火墙 / 云安全组是否放行")
+                    } else if e.is_connect() && chain.to_lowercase().contains("certificate") {
+                        format!("HTTPS 证书校验失败（{chain}）")
+                    } else if e.is_connect() {
+                        format!("无法连接 {port} 端口（{chain}）")
+                    } else {
+                        chain
+                    };
+                    res(false, format!("{host} 已解析到 {ips_s}，但{why}{port_hint}"))
+                }
+            }
+        }
+        _ => {
+            // gRPC: a TCP connect is as far as a plain probe can go
+            let addr = format!("{}:{port}", if host.contains(':') { format!("[{host}]") } else { host.clone() });
+            match tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect(addr)).await {
+                Ok(Ok(_)) => res(true, format!("端口可连接（{host} → {ips_s}，端口 {port}）")),
+                Ok(Err(e)) => res(false, format!("{host} 已解析到 {ips_s}，但无法连接 {port} 端口（{e}）")),
+                Err(_) => res(false, format!("{host} 已解析到 {ips_s}，但连接 {port} 端口超时：检查防火墙 / 云安全组")),
+            }
+        }
+    }
+}
+
 /// The report URL must reach a port this server listens on, unless something (reverse proxy,
 /// NAT port forward) sits in between. Point out the common mistake of only changing the public
 /// port, and a listen port that was changed but not yet applied by a restart.
@@ -401,10 +542,13 @@ pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, 
     }
     // a derived URL carries the port the admin reached us on, which already goes through any
     // port mapping or proxy; only an explicitly configured address can miss the listener
+    if addrs.panel_url_source == "config" {
+        warnings.extend(panel_warnings(&addrs.panel_url));
+    }
     if addrs.report_url_source == "config" {
         warnings.extend(listen_warnings(&addrs.report_url));
     }
-    if addrs.report_url_source == "derived" {
+    if addrs.report_url_source == "derived" && addrs.panel_url_source != "config" {
         warnings.push("上报地址未显式配置，当前按你访问后台所用的地址推导；建议在「对外地址」中设置".into());
     }
     if packages().iter().all(|p| !p.present) {

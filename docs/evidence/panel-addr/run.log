@@ -1,0 +1,31 @@
+服务端：stat_server v1.8.4 (1ed88ed, 2026-12-13 23:53:16 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+== 1. 安装入口填 http://probe.test（不带端口），服务端监听 8080
+  保存 HTTP 200；命令地址 http://probe.test/i?gid=default&pass=******&alias=$(hostname)
+  另一台机器访问：000
+  安装页警告：['安装入口地址 http://probe.test 访问的是 80 端口，而服务端 HTTP 监听端口是 8080：若没有反向代理或端口转发（80 → 8080），目标机器打不开安装命令。没有代理时请在「对外地址」改为 http://probe.test:8080']
+  可达性检测：[{'detail': 'probe.test 已解析到 192.168.117.2，但无法连接 80 端口（Connection refused (os error 111)）；服务端 HTTP 监听 8080，没有反向代理或端口转发时请把端口写成 8080', 'name': '安装入口地址', 'ok': False, 'url': 'http://probe.test'}]
+== 2. 只填域名 probe.test
+  保存 HTTP 200，存为 http://probe.test:8080
+  命令地址 http://probe.test:8080/i?gid=default&pass=******&alias=$(hostname)；另一台机器访问：200
+  可达性检测：[{'detail': '可访问，已确认是本服务端（probe.test → 192.168.117.2，端口 8080）', 'name': '安装入口地址', 'ok': True, 'url': 'http://probe.test:8080'}]
+== 3. 指向另一台服务端 / 不存在的域名
+  other.test：other.test → 192.168.117.3 端口 8080 上是另一个 ServerStatus 服务端，不是本机：检查解析记录或反向代理的转发目标
+  nx-domain.invalid：域名 nx-domain.invalid 无法解析（failed to lookup address information: Name does not resolve）：检查 DNS 解析记录是否已生效
+  https://probe.test：probe.test 已解析到 192.168.117.2，但无法连接 443 端口（Connection refused (os error 111)）；https 需要反向代理提供证书并转发到本机 8080
+  ✔ 复现：命令访问 80 端口，目标机器无法打开（原问题）
+  ✔ 安装页明确提示端口 80 与监听 8080 不一致，并给出正确写法
+  ✔ 对外地址页返回同样的警告与监听端口
+  ✔ 可达性检测：域名已解析，但 80 端口连不上，并提示改用 8080
+  ✔ 上报地址按安装入口推导（与 Client 实际得到的一致），显示同一问题
+  ✔ 只填域名时自动补成 http://probe.test:8080（监听端口）
+  ✔ 目标机器可以打开安装命令
+  ✔ 安装脚本中的上报地址与下载地址都使用 probe.test:8080
+  ✔ 端口一致时没有端口警告
+  ✔ 可达性检测确认地址指向本服务端
+  ✔ 目标机器可用 /i/ping 自查
+  ✔ 解析到另一台服务端时指出不是本机
+  ✔ 域名未解析时提示检查 DNS
+  ✔ https 地址（反向代理）照常保存，不误报端口警告
+  ✔ https 无代理时检测提示需要反向代理
+  ✔ 清空后恢复按访问后台的地址推导
+安装入口地址测试 通过
