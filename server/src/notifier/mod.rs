@@ -205,7 +205,7 @@ pub(crate) fn templated_test_message<C: Serialize>(kind: &str, cfg: &C) -> Strin
     let s = crate::jinja::render_template(kind, get_tag(&Event::NodeUp), context!(host => host, config => cfg), true)
         .unwrap_or_default();
     if s.is_empty() {
-        format!("{TEST_PREFIX}ServerStatus 通知通道可用")
+        format!("{TEST_PREFIX}PM监控 通知通道可用")
     } else {
         format!("{TEST_PREFIX}\n{s}")
     }

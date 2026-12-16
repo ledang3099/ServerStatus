@@ -76,7 +76,7 @@ api_url = ""
 # host.alias 是状态页显示的名称（后台改名后为新名称；注册组节点默认是主机名），
 # host.name 是节点标识（注册组节点为 32 位机器 ID），通知里一般用 host.alias
 # {{ip_info.query}} 主机 ip, {{sys_info.host_name}} 主机 hostname，见 server_status.proto
-title = "❗<b>Server Status</b>"
+title = "❗<b>PM监控</b>"
 online_tpl =  "{{config.title}} \n😆 {{host.location}} {{host.alias}} 主机恢复上线啦"
 offline_tpl = "{{config.title}} \n😱 {{host.location}} {{host.alias}} 主机已经掉线啦"
 # custom 模板：资源告警。每个通知周期（notify_interval）对每台在线节点渲染一次，结果非空即“条件满足”；
@@ -112,7 +112,7 @@ enabled = false
 corp_id = "<corp id>"
 corp_secret = "<corp secret>"
 agent_id = "<agent id>"
-title = "❗Server Status"
+title = "❗PM监控"
 online_tpl  = "{{config.title}} \n😆 {{host.location}} 的 {{host.alias}} 主机恢复上线啦"
 offline_tpl = "{{config.title}} \n😱 {{host.location}} 的 {{host.alias}} 主机已经掉线啦"
 custom_tpl = """
@@ -133,8 +133,8 @@ server = "smtp.gmail.com"
 username = "user@email.com"
 password = "***"
 to = "user1@email.com;user2@email.com"
-subject = "ServerStatus Notification"
-title = "❗<b>Server Status</b><br/>"
+subject = "PM监控 通知"
+title = "❗<b>PM监控</b><br/>"
 online_tpl  = "{{config.title}} 😆 {{host.location}} 的 {{host.alias}} 主机恢复上线啦"
 offline_tpl = "{{config.title}} 😱 {{host.location}} 的 {{host.alias}} 主机已经掉线啦"
 custom_tpl = """
@@ -205,7 +205,7 @@ enabled = false
     // 返回的 json 结构，#{} 为 Object 对象, [] 为数组
     // 最终结果, 固定结构 [是否发送通知，结果对象]
     [message.len() > 0, #{ embeds: [ #{
-      title: ":bell: ServerStatus :bell:",
+      title: ":bell: PM监控 :bell:",
       fields: [
         #{ name: "Event", value: event, },
         #{ name: "Datetime", value: now_str(), },
@@ -322,7 +322,7 @@ enabled = false
     // 最终结果, 固定结构 [是否发送通知，结果对象]
     [message.len() > 0, #{
       // 标题
-      title: "ServerStatus",
+      title: "PM监控",
       // 告警内容
       body: message,
       // 修改成你的设备 key, app 内获取
@@ -332,7 +332,7 @@ enabled = false
       badge: 1,
       sound: "minuet.caf",
       icon: "https://day.app/assets/images/avatar.jpg",
-      group: "ServerStatus"
+      group: "PM监控"
 
     }]
   """

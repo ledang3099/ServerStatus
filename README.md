@@ -1,4 +1,4 @@
-# ServerStatus（Rust）
+# PM监控（基于 ServerStatus Rust）
 
 轻量的服务器状态探针，服务端与 Client 均为 Rust 单文件程序。这个版本在原版基础上增加了浏览器管理后台、节点管理和一键安装链路：
 

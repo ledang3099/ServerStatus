@@ -29,9 +29,12 @@ pub struct Config {
 
 /// Sender and recipients, as checked when the config is loaded.
 pub fn parse_addresses(cfg: &Config) -> Result<(Mailbox, Mailboxes), String> {
-    let from: Mailbox = format!("ServerStatus <{}>", cfg.username.trim())
+    let addr: lettre::Address = cfg
+        .username
+        .trim()
         .parse()
         .map_err(|e| format!("SMTP 用户名 `{}` 不是合法的邮箱地址（{e}）", cfg.username))?;
+    let from = Mailbox::new(Some("PM监控".to_string()), addr);
     let to: Mailboxes = cfg
         .to
         .replace(';', ",")

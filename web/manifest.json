@@ -1,6 +1,6 @@
 {
-  "short_name": "Status",
-  "name": "Server Status",
+  "short_name": "PM监控",
+  "name": "PM监控",
   "icons": [
     {
       "src": "favicon.ico",

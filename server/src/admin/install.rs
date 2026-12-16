@@ -448,7 +448,7 @@ pub async fn probe(name: &str, url: &str) -> serde_json::Value {
                     if body == format!("serverstatus {}", *INSTANCE) {
                         res(true, format!("可访问，已确认是本服务端（{host} → {ips_s}，端口 {port}）"))
                     } else if body.starts_with("serverstatus ") {
-                        res(false, format!("{host} → {ips_s} 端口 {port} 上是另一个 ServerStatus 服务端，不是本机：检查解析记录或反向代理的转发目标"))
+                        res(false, format!("{host} → {ips_s} 端口 {port} 上是另一个 PM监控 服务端，不是本机：检查解析记录或反向代理的转发目标"))
                     } else {
                         res(false, format!("{host} → {ips_s} 端口 {port} 有服务应答（HTTP {}），但不是本服务端：检查反向代理是否转发到本机 HTTP 端口{port_hint}", status.as_u16()))
                     }

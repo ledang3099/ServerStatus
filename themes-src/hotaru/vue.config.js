@@ -9,7 +9,7 @@ module.exports = {
       entry: 'src/main.ts',
       template: 'public/index.html',
       filename: 'index.html',
-      title: 'ServerStatus'
+      title: 'PM监控'
     }
   },
   chainWebpack: config => {

@@ -168,7 +168,7 @@
         btn.disabled = false;
       }
     } },
-    h('h1', { text: 'ServerStatus 管理后台' }),
+    h('h1', { text: 'PM监控 管理后台' }),
     h('div', { class: 'field' }, h('label', { class: 'lbl', text: '用户名' }), user),
     h('div', { class: 'field' }, h('label', { class: 'lbl', text: '密码' }), pass),
     err, btn,
@@ -188,7 +188,7 @@
   ];
 
   function shell(title, content) {
-    const side = h('nav', { class: 'side' }, h('div', { class: 'brand', text: 'ServerStatus' }));
+    const side = h('nav', { class: 'side' }, h('div', { class: 'brand', text: 'PM监控' }));
     const cur = location.hash.split('?')[0];
     for (const [sec, items] of NAV) {
       side.append(h('div', { class: 'sec', text: sec }));

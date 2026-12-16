@@ -121,7 +121,7 @@ def main():
     save_panel("http://other.test:8080")
     p = probe()
     log(f"  other.test：{p[0]['detail']}")
-    A.chk(res, not p[0]["ok"] and "另一个 ServerStatus" in p[0]["detail"], "解析到另一台服务端时指出不是本机")
+    A.chk(res, not p[0]["ok"] and "另一个 PM监控" in p[0]["detail"], "解析到另一台服务端时指出不是本机")
     save_panel("http://nx-domain.invalid:8080")
     p = probe()
     log(f"  nx-domain.invalid：{p[0]['detail']}")

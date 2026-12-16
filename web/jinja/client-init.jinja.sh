@@ -133,7 +133,7 @@ download_client() {
 install_service() {
     cat >/etc/systemd/system/${SERVICE}.service <<'UNIT'
 [Unit]
-Description=ServerStatus Client
+Description=PM监控 Client
 Wants=network-online.target
 After=network-online.target
 

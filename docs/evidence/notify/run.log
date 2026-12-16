@@ -1,52 +1,52 @@
-[09:50:27] 服务端：stat_server v1.8.3 (32cbcbd, 2026-12-12 11:51:11 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
-[09:50:27] == 1. 填错的通知配置在保存时被拒绝，服务端不受影响
-[09:50:27]   Telegram 模板语法错误: HTTP 422 ['tgbot.custom_tpl'] 模板语法错误，第 1 行：unexpected end of block
-[09:50:28]   Telegram 未填 Token: HTTP 422 ['tgbot.bot_token'] 启用后需要填写 Bot Token
-[09:50:28]   Webhook 脚本语法错误: HTTP 422 ['webhook.receiver[0].script'] 脚本无法编译：Unexpected ';' (line 1, position 9)
-[09:50:28]   邮件收件人格式错误: HTTP 422 ['email.to'] 收件人 `not-an-address` 格式不正确，多个地址用英文分号分隔（Invalid input）
-[09:50:28]   事件日志模板语法错误: HTTP 422 ['log.tpl'] 模板语法错误，第 1 行：unexpected end of input, expected end of variable block
-[09:50:28] == 2. 后台「发送测试消息」
-[09:50:28]   未启用时：HTTP 409 Telegram未启用：请先勾选“启用”并保存，再发送测试消息
-[09:50:28]   Chat ID 错误：HTTP 502 Telegram发送失败：Telegram 拒绝：Bad Request: chat not found（HTTP 400）
-[09:50:28]   正确配置：HTTP 200 {'detail': 'Telegram 已接收，message_id=1', 'ok': True}
-[09:50:28]   模拟 Bot API 收到：'【测试消息】\n❗<b>Server Status</b>\n😆 🏳️ 测试节点 主机恢复上线啦'
-[09:50:28]   Webhook：HTTP 200 ✔ http://host.docker.internal:18701/hook：HTTP 200 {"received": true} 收到 {"alias":"测试节点","at":"2026-12-13 01:50:28 +00:00","event":"NodeUp","memory_used":512000,"name":"test-node"}
-[09:50:28]   Token 错误：HTTP 502 Telegram发送失败：Telegram 拒绝：Unauthorized（HTTP 401）
-[09:50:28] == 3. 真实 Client 产生的事件（默认组）
-[09:51:31]   资源告警（Client 启动后 62 秒，alert_duration=60）：'❗<b>Server Status</b>\n<pre>😲 notify-node 内存使用率 7.0% 超过 1%</pre>'
-[09:51:31]   节点标识 483ef4580ea9860d11bc990cc18a7f39
-[09:53:12]   之后 100 秒内重复告警：Telegram None，Webhook None
-[09:53:35]   设 alert_repeat=60 后 23 秒再次提醒：'❗<b>Server Status</b>\n<pre>😲 notify-node 内存使用率 7.0% 超过 1%</pre>'
-[09:54:20]   阈值改为 99.9%（条件不再满足 → 视为恢复），等待 40 秒后改回 1%
-[09:56:10]   恢复后再次超阈值，70 秒后告警：'❗<b>Server Status</b>\n<pre>😲 notify-node 内存使用率 7.0% 超过 1%</pre>'
-[09:56:10]   后台把节点改名为「东京-01」：HTTP 200
-[09:56:13]   已停止 Client，等待掉线通知（离线阈值 30 秒 + 通知间隔 30 秒）
-[09:57:12]   掉线（59 秒）：'❗<b>Server Status</b>\n😱  东京-01 主机已经掉线啦'
-[09:57:42]   动态节点已被 group_gc 从状态页移除：True
-[09:57:43]   恢复上线（0 秒）：'❗<b>Server Status</b>\n😆  东京-01 主机恢复上线啦'
-[09:57:43]   ✔ Telegram 模板语法错误 → 拒绝保存（tgbot.custom_tpl），服务端继续运行
-[09:57:43]   ✔ Telegram 未填 Token → 拒绝保存（tgbot.bot_token），服务端继续运行
-[09:57:43]   ✔ Webhook 脚本语法错误 → 拒绝保存（webhook.receiver[0].script），服务端继续运行
-[09:57:43]   ✔ 邮件收件人格式错误 → 拒绝保存（email.to），服务端继续运行
-[09:57:43]   ✔ 事件日志模板语法错误 → 拒绝保存（log.tpl），服务端继续运行
-[09:57:43]   ✔ 通道未启用时提示先启用并保存
-[09:57:43]   ✔ 启用 Telegram（api_url 指向模拟 Bot API，资源告警阈值设为内存 >1%，持续 60 秒）与 Webhook，保存成功
-[09:57:43]   ✔ Chat ID 错误时显示 Telegram 的原始错误（chat not found）
-[09:57:43]   ✔ 测试消息送达 Telegram，内容为上线模板渲染的“测试节点”
-[09:57:43]   ✔ Webhook 测试：运行接收器脚本（NodeUp 事件）并 POST 其 JSON
-[09:57:43]   ✔ Token 错误时显示 Unauthorized，错误信息中不含 Token
-[09:57:43]   ✔ 资源超阈值 → Telegram 收到告警（含节点显示名与当前使用率）
-[09:57:43]   ✔ 条件需连续满足 alert_duration（60 秒）才推送，不在首次检查时立即发送
-[09:57:43]   ✔ 资源超阈值 → Webhook 收到 Custom 事件
-[09:57:43]   ✔ 条件持续满足时不再每 30 秒重复推送（alert_repeat=0：恢复前只发一次）
-[09:57:43]   ✔ 设置 alert_repeat=60 后，持续超阈值按该间隔重复提醒（保存即生效）
-[09:57:43]   ✔ 重复提醒间隔内不重复发送
-[09:57:43]   ✔ 恢复后再次超阈值会重新计时，满 alert_duration 后再次告警
-[09:57:43]   ✔ 节点掉线 → Telegram 收到掉线通知，使用后台设置的显示名
-[09:57:43]   ✔ 节点掉线 → Webhook 收到 NodeDown
-[09:57:43]   ✔ 掉线通知发出后，动态节点按 group_gc 从状态页移除
-[09:57:43]   ✔ 同一节点重新上报 → Telegram 收到恢复上线通知（节点记录已被清理的情况）
-[09:57:43]   ✔ 同一节点重新上报 → Webhook 收到 NodeUp
-[09:57:43]   ✔ 服务端日志中不含 Bot Token
-[09:57:43]   ✔ 服务端全程未退出
-[09:57:43] 通知测试 通过
+[17:58:57] 服务端：stat_server v1.8.5 (91675ab, 2026-12-16 09:54:02 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+[17:58:57] == 1. 填错的通知配置在保存时被拒绝，服务端不受影响
+[17:58:57]   Telegram 模板语法错误: HTTP 422 ['tgbot.custom_tpl'] 模板语法错误，第 1 行：unexpected end of block
+[17:58:57]   Telegram 未填 Token: HTTP 422 ['tgbot.bot_token'] 启用后需要填写 Bot Token
+[17:58:57]   Webhook 脚本语法错误: HTTP 422 ['webhook.receiver[0].script'] 脚本无法编译：Unexpected ';' (line 1, position 9)
+[17:58:57]   邮件收件人格式错误: HTTP 422 ['email.to'] 收件人 `not-an-address` 格式不正确，多个地址用英文分号分隔（Invalid input）
+[17:58:57]   事件日志模板语法错误: HTTP 422 ['log.tpl'] 模板语法错误，第 1 行：unexpected end of input, expected end of variable block
+[17:58:57] == 2. 后台「发送测试消息」
+[17:58:57]   未启用时：HTTP 409 Telegram未启用：请先勾选“启用”并保存，再发送测试消息
+[17:58:57]   Chat ID 错误：HTTP 502 Telegram发送失败：Telegram 拒绝：Bad Request: chat not found（HTTP 400）
+[17:58:57]   正确配置：HTTP 200 {'detail': 'Telegram 已接收，message_id=1', 'ok': True}
+[17:58:57]   模拟 Bot API 收到：'【测试消息】\n❗<b>PM监控</b>\n😆 🏳️ 测试节点 主机恢复上线啦'
+[17:58:57]   Webhook：HTTP 200 ✔ http://host.docker.internal:18701/hook：HTTP 200 {"received": true} 收到 {"alias":"测试节点","at":"2026-12-16 09:58:57 +00:00","event":"NodeUp","memory_used":512000,"name":"test-node"}
+[17:58:57]   Token 错误：HTTP 502 Telegram发送失败：Telegram 拒绝：Unauthorized（HTTP 401）
+[17:58:57] == 3. 真实 Client 产生的事件（默认组）
+[18:00:00]   资源告警（Client 启动后 63 秒，alert_duration=60）：'❗<b>PM监控</b>\n<pre>😲 notify-node 内存使用率 6.0% 超过 1%</pre>'
+[18:00:00]   节点标识 0a3df04c99aa12a72644baf92609ffe3
+[18:01:42]   之后 100 秒内重复告警：Telegram None，Webhook None
+[18:02:04]   设 alert_repeat=60 后 22 秒再次提醒：'❗<b>PM监控</b>\n<pre>😲 notify-node 内存使用率 6.0% 超过 1%</pre>'
+[18:02:49]   阈值改为 99.9%（条件不再满足 → 视为恢复），等待 40 秒后改回 1%
+[18:04:39]   恢复后再次超阈值，70 秒后告警：'❗<b>PM监控</b>\n<pre>😲 notify-node 内存使用率 6.0% 超过 1%</pre>'
+[18:04:39]   后台把节点改名为「东京-01」：HTTP 200
+[18:04:41]   已停止 Client，等待掉线通知（离线阈值 30 秒 + 通知间隔 30 秒）
+[18:05:41]   掉线（59 秒）：'❗<b>PM监控</b>\n😱  东京-01 主机已经掉线啦'
+[18:06:11]   动态节点已被 group_gc 从状态页移除：True
+[18:06:12]   恢复上线（0 秒）：'❗<b>PM监控</b>\n😆  东京-01 主机恢复上线啦'
+[18:06:13]   ✔ Telegram 模板语法错误 → 拒绝保存（tgbot.custom_tpl），服务端继续运行
+[18:06:13]   ✔ Telegram 未填 Token → 拒绝保存（tgbot.bot_token），服务端继续运行
+[18:06:13]   ✔ Webhook 脚本语法错误 → 拒绝保存（webhook.receiver[0].script），服务端继续运行
+[18:06:13]   ✔ 邮件收件人格式错误 → 拒绝保存（email.to），服务端继续运行
+[18:06:13]   ✔ 事件日志模板语法错误 → 拒绝保存（log.tpl），服务端继续运行
+[18:06:13]   ✔ 通道未启用时提示先启用并保存
+[18:06:13]   ✔ 启用 Telegram（api_url 指向模拟 Bot API，资源告警阈值设为内存 >1%，持续 60 秒）与 Webhook，保存成功
+[18:06:13]   ✔ Chat ID 错误时显示 Telegram 的原始错误（chat not found）
+[18:06:13]   ✔ 测试消息送达 Telegram，内容为上线模板渲染的“测试节点”
+[18:06:13]   ✔ Webhook 测试：运行接收器脚本（NodeUp 事件）并 POST 其 JSON
+[18:06:13]   ✔ Token 错误时显示 Unauthorized，错误信息中不含 Token
+[18:06:13]   ✔ 资源超阈值 → Telegram 收到告警（含节点显示名与当前使用率）
+[18:06:13]   ✔ 条件需连续满足 alert_duration（60 秒）才推送，不在首次检查时立即发送
+[18:06:13]   ✔ 资源超阈值 → Webhook 收到 Custom 事件
+[18:06:13]   ✔ 条件持续满足时不再每 30 秒重复推送（alert_repeat=0：恢复前只发一次）
+[18:06:13]   ✔ 设置 alert_repeat=60 后，持续超阈值按该间隔重复提醒（保存即生效）
+[18:06:13]   ✔ 重复提醒间隔内不重复发送
+[18:06:13]   ✔ 恢复后再次超阈值会重新计时，满 alert_duration 后再次告警
+[18:06:13]   ✔ 节点掉线 → Telegram 收到掉线通知，使用后台设置的显示名
+[18:06:13]   ✔ 节点掉线 → Webhook 收到 NodeDown
+[18:06:13]   ✔ 掉线通知发出后，动态节点按 group_gc 从状态页移除
+[18:06:13]   ✔ 同一节点重新上报 → Telegram 收到恢复上线通知（节点记录已被清理的情况）
+[18:06:13]   ✔ 同一节点重新上报 → Webhook 收到 NodeUp
+[18:06:13]   ✔ 服务端日志中不含 Bot Token
+[18:06:13]   ✔ 服务端全程未退出
+[18:06:13] 通知测试 通过
