@@ -446,16 +446,26 @@
     shell('批量安装 Client', wrap);
     const params = new URLSearchParams(location.hash.split('?')[1] || '');
     let target = params.get('target') || '';
-    const d = await api('GET', 'install' + (target ? '?target=' + encodeURIComponent(target) : ''));
+    const q = new URLSearchParams();
+    if (target) q.set('target', target);
+    if (params.get('mode')) q.set('mode', params.get('mode'));
+    const d = await api('GET', 'install' + (q.toString() ? '?' + q : ''));
     target = d.target;
-    const sel = h('select', { onchange: () => { location.hash = '#/install?target=' + encodeURIComponent(sel.value); } },
+    const mode = d.mode;
+    const go = (t, m) => { location.hash = '#/install?target=' + encodeURIComponent(t) + '&mode=' + m; };
+    const sel = h('select', { onchange: () => go(sel.value, mode) },
       d.groups.length ? h('optgroup', { label: '注册组（批量，推荐）' }, d.groups.map((g) => h('option', { value: 'group:' + g, selected: target === 'group:' + g ? 'selected' : null }, g))) : null,
       d.hosts.length ? h('optgroup', { label: '静态节点（单机）' }, d.hosts.map((n) => h('option', { value: 'host:' + n, selected: target === 'host:' + n ? 'selected' : null }, n))) : null);
     const isGroup = target.startsWith('group:');
     const c = d.commands;
+    const modeSel = h('select', { onchange: () => go(target, modeSel.value) },
+      h('option', { value: 'http', selected: mode === 'http' ? 'selected' : null }, 'HTTP（推荐）'),
+      h('option', { value: 'grpc', selected: mode === 'grpc' ? 'selected' : null }, 'gRPC'));
+    const reportUrl = c ? c.report_url : (mode === 'grpc' ? d.addrs.grpc_report_url : d.addrs.http_report_url);
+    const reportSrc = c ? c.report_url_source : (mode === 'grpc' ? d.addrs.grpc_report_url_source : d.addrs.http_report_url_source);
     const rotateBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => rotateKey(target.slice('group:'.length)) }, '重新生成密钥');
     const probeBox = h('div', {}, h('span', { class: 'muted', text: '检测中…' }));
-    api('POST', 'addr/probe', {}).then((r) => {
+    api('POST', 'addr/probe?mode=' + mode, {}).then((r) => {
       probeBox.replaceChildren(...r.results.map((x) => h('div', { class: x.ok ? 'test-out ok' : 'test-out bad' }, `${x.ok ? '✔' : '✘'} ${x.name}：${x.detail}`)),
         h('div', { class: 'help', text: '从服务端本机访问上面的地址并确认应答来自本服务端。' }));
     }).catch((e) => probeBox.replaceChildren(h('span', { class: 'muted', text: '检测失败：' + e.message })));
@@ -466,13 +476,20 @@
       h('div', { class: 'card' },
         h('h2', { text: '1. 选择安装对象' }),
         h('div', { class: 'grid' }, h('div', { class: 'field' }, h('label', { class: 'lbl', text: '注册组 / 静态节点' }), sel,
-          h('div', { class: 'help', text: isGroup ? '同一注册组的所有机器使用完全相同的命令；每台机器首次运行时自动生成独立的节点身份。' : '静态节点命令只适用于这一台机器。' })))),
+          h('div', { class: 'help', text: isGroup ? '同一注册组的所有机器使用完全相同的命令；每台机器首次运行时自动生成独立的节点身份。' : '静态节点命令只适用于这一台机器。' })),
+          h('div', { class: 'field' }, h('label', { class: 'lbl', text: '上报方式' }), modeSel,
+            h('div', { class: 'help', text: mode === 'grpc'
+              ? `Client 通过 gRPC 长连接上报到服务端 ${d.grpc_port} 端口；目标机器需能访问该端口（防火墙 / 安全组放行）。安装脚本和安装包仍从安装入口地址（HTTP）下载。`
+              : 'Client 每个周期向服务端 HTTP 端口 POST 一次，与后台共用同一端口，可直接经反向代理 / HTTPS 转发。' })))),
       h('div', { class: 'card' },
         h('h2', {}, '2. 核对地址', h('a', { class: 'btn small', href: '#/addr' }, '修改')),
         h('dl', { class: 'kv' },
           h('dt', { text: '安装入口地址' }), h('dd', {}, h('code', { text: d.addrs.panel_url }), ' ', src(d.addrs.panel_url_source),
             h('div', { class: 'help', text: '目标机器从这里下载安装脚本与 Client 安装包。' })),
-          h('dt', { text: 'Client 上报地址' }), h('dd', {}, h('code', { text: d.addrs.report_url }), ' ', d.addrs.report_url_source === 'derived' && d.addrs.panel_url_source === 'config' ? h('span', { class: 'tag now', text: '按安装入口地址推导' }) : src(d.addrs.report_url_source),
+          h('dt', { text: 'Client 上报地址' }), h('dd', {}, h('code', { text: reportUrl }), ' ',
+            reportSrc === 'config' ? src('config')
+              : mode === 'grpc' ? h('span', { class: 'tag now', text: `按上报域名 + gRPC 监听端口 ${d.grpc_port} 推导` })
+              : d.addrs.panel_url_source === 'config' ? h('span', { class: 'tag now', text: '按安装入口地址推导' }) : src(reportSrc),
             h('div', { class: 'help', text: 'Client 安装后实际连接的地址（写入 systemd 启动参数）。' })),
           h('dt', { text: '可达性' }), h('dd', {}, probeBox),
           h('dt', { text: '安装目录' }), h('dd', {}, h('code', { text: d.workspace })),
@@ -482,7 +499,8 @@
       h('div', { class: 'card' },
         h('h2', { text: '3. 复制命令到目标服务器执行' }),
         c && c.warnings.length ? h('div', { class: 'banner warn' }, c.warnings.map((w) => h('div', { text: '⚠ ' + w }))) : null,
-        c ? h('div', {},
+        c && c.blocked ? h('div', { class: 'banner warn' }, h('div', { text: '⚠ ' + c.blocked })) : null,
+        c && !c.blocked ? h('div', {},
           h('div', { class: 'help', text: '以 root 执行（非 root 请在 bash 前加 sudo）。已在 Debian 13 amd64 验收：' }),
           h('div', { class: 'cmd' }, h('pre', { text: c.curl }), h('button', { class: 'btn primary', type: 'button', onclick: () => copyText(c.curl) }, '复制')),
           h('div', { class: 'help', text: '没有 curl 的机器可使用 wget：' }),
@@ -491,7 +509,8 @@
             h('li', { text: '命令包含注册组口令，请仅在可信渠道传递。' }),
             isGroup ? h('li', { text: '可用 pssh、ansible、云厂商批量命令等工具把同一条命令并行下发到几十台服务器；无需逐台修改。' }) : null,
             h('li', { text: '脚本会安装并启用 systemd 服务 stat_client（开机自启、异常自动重启），然后确认服务端已收到首次上报。' }),
-            h('li', { text: '重复执行同一命令是安全的：会升级 Client 并保留本机已有的节点身份。' }))) : h('p', { class: 'help', text: '请先选择安装对象。' })),
+            h('li', { text: '重复执行同一命令是安全的：会升级 Client 并保留本机已有的节点身份。' }),
+            h('li', { text: '已安装的节点改用另一种上报方式：在该机器上执行另一种方式的命令即可，节点身份不变。' }))) : c ? null : h('p', { class: 'help', text: '请先选择安装对象。' })),
       isGroup ? h('div', { class: 'card' },
         h('h2', { text: '通讯密钥' }),
         h('p', { class: 'help', text: '安装命令中的 pass= 就是该注册组的通讯密钥（随机生成）。命令泄露时可重新生成：旧密钥立即失效，用旧密钥安装的 Client 会离线，在这些机器上执行新命令即可恢复，节点身份不变。' }),

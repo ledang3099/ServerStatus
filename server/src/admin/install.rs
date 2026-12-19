@@ -66,6 +66,42 @@ pub struct Addrs {
     /// Address written into the client's `-a` option.
     pub report_url: String,
     pub report_url_source: &'static str,
+    /// HTTP report address (`mode=http`): the configured one when it is http(s), else derived.
+    pub http_report_url: String,
+    pub http_report_url_source: &'static str,
+    /// gRPC report address (`mode=grpc`): the configured one when it is grpc(s), else the host
+    /// of the HTTP report address with the gRPC listen port.
+    pub grpc_report_url: String,
+    pub grpc_report_url_source: &'static str,
+    /// `grpc_tls` the server runs with: 0 plain, 1 TLS, 2 mTLS.
+    pub grpc_tls: u32,
+}
+
+/// Port of a listen address such as `0.0.0.0:9394` / `[::]:9394`.
+fn listen_port(addr: &str) -> Option<u16> {
+    addr.rsplit_once(':').and_then(|(_, p)| p.parse().ok())
+}
+
+/// gRPC listen port and `grpc_tls` the server is running with (saved values before boot).
+pub fn running_grpc() -> (u16, u32) {
+    let cfg = G_CONFIG.get().unwrap();
+    let (addr, tls) = super::runtime::boot().map_or((cfg.grpc_addr.as_str(), cfg.grpc_tls), |b| (b.grpc_addr.as_str(), b.grpc_tls));
+    (listen_port(addr).unwrap_or(9394), tls)
+}
+
+/// `grpc://<host>:<port>` with the host of `url` (brackets kept for IPv6).
+fn grpc_url_from(url: &str, port: u16) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let host = match u.host()? {
+        url::Host::Ipv6(a) => format!("[{a}]"),
+        h => h.to_string(),
+    };
+    Some(format!("grpc://{host}:{port}"))
+}
+
+pub fn is_grpc(url: &str) -> bool {
+    let l = url.trim().to_ascii_lowercase();
+    l.starts_with("grpc://") || l.starts_with("grpcs://")
 }
 
 pub fn resolve_addrs(uri: &Uri, headers: &HeaderMap) -> Addrs {
@@ -76,22 +112,54 @@ pub fn resolve_addrs(uri: &Uri, headers: &HeaderMap) -> Addrs {
     } else {
         (cfg.web.panel_url.trim_end_matches('/').to_string(), "config")
     };
-    let (report_url, report_url_source) = if cfg.server_url.is_empty() {
-        // clients fetch the script from panel_url, so that is the origin they derive it from
-        if panel_url_source == "config" {
-            (format!("{panel_url}/report"), "derived")
-        } else {
-            (format!("{scheme}://{host}/report"), "derived")
-        }
-    } else {
+    // clients fetch the script from panel_url, so that is the origin they derive it from
+    let derived = if panel_url_source == "config" { format!("{panel_url}/report") } else { format!("{scheme}://{host}/report") };
+    let (report_url, report_url_source) =
+        if cfg.server_url.is_empty() { (derived.clone(), "derived") } else { (cfg.server_url.clone(), "config") };
+    let (http_report_url, http_report_url_source) =
+        if cfg.server_url.is_empty() || is_grpc(&cfg.server_url) { (derived, "derived") } else { (cfg.server_url.clone(), "config") };
+    let (grpc_port, grpc_tls) = running_grpc();
+    let (grpc_report_url, grpc_report_url_source) = if is_grpc(&cfg.server_url) {
         (cfg.server_url.clone(), "config")
+    } else {
+        (grpc_url_from(&http_report_url, grpc_port).unwrap_or_default(), "derived")
     };
     Addrs {
         panel_url,
         panel_url_source,
         report_url,
         report_url_source,
+        http_report_url,
+        http_report_url_source,
+        grpc_report_url,
+        grpc_report_url_source,
+        grpc_tls,
     }
+}
+
+/// Report address for an install `mode` (`http`, `grpc`; anything else: the configured default).
+pub fn report_for_mode<'a>(addrs: &'a Addrs, mode: &str) -> (&'a str, &'static str) {
+    match mode {
+        "http" => (&addrs.http_report_url, addrs.http_report_url_source),
+        "grpc" => (&addrs.grpc_report_url, addrs.grpc_report_url_source),
+        _ => (&addrs.report_url, addrs.report_url_source),
+    }
+}
+
+/// Why one-click install cannot produce a working gRPC client, if it cannot.
+pub fn grpc_blocked(addrs: &Addrs, url: &str) -> Option<String> {
+    let tail = "Client 需要逐台放置证书文件，一键安装不支持。请使用 HTTP 上报（需要加密时用反向代理提供 HTTPS），或使用明文 gRPC";
+    if addrs.grpc_tls > 0 {
+        let what = if addrs.grpc_tls == 2 { "mTLS" } else { "TLS" };
+        return Some(format!("服务端 gRPC 启用了 {what}（grpc_tls = {}）：{tail}（grpc_tls = 0）", addrs.grpc_tls));
+    }
+    if url.to_ascii_lowercase().starts_with("grpcs://") {
+        return Some(format!("上报地址 {url} 使用 gRPC TLS：{tail}（grpc://）"));
+    }
+    if url.is_empty() {
+        return Some("无法从当前地址推导 gRPC 上报地址，请在「对外地址」中设置安装入口地址".into());
+    }
+    None
 }
 
 fn auth_install(params: &HashMap<String, String>) -> bool {
@@ -137,7 +205,15 @@ pub async fn init_client(uri: Uri, headers: HeaderMap, Query(params): Query<Hash
 
     let cfg = G_CONFIG.get().unwrap();
     let addrs = resolve_addrs(&uri, &headers);
-    let server_url = addrs.report_url.clone();
+    let mode = params.get("mode").map_or("", String::as_str);
+    let server_url = report_for_mode(&addrs, mode).0.to_string();
+    if mode == "grpc" {
+        if let Some(why) = grpc_blocked(&addrs, &server_url) {
+            // piped into bash: print the reason instead of an opaque curl/wget HTTP error
+            let script = format!("#!/usr/bin/env bash\necho {} >&2\nexit 1\n", shell_quote(&format!("[错误] {why}")));
+            return ([(header::CONTENT_TYPE, "text/x-sh; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], script).into_response();
+        }
+    }
     let workspace = cfg.workspace.clone();
     let (scheme, domain) = request_origin(&uri, &headers);
 
@@ -479,11 +555,36 @@ pub async fn probe(name: &str, url: &str) -> serde_json::Value {
             // gRPC: a TCP connect is as far as a plain probe can go
             let addr = format!("{}:{port}", if host.contains(':') { format!("[{host}]") } else { host.clone() });
             match tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect(addr)).await {
+                Ok(Ok(_)) if u.scheme() == "grpc" => match grpc_handshake(url).await {
+                    Ok(()) => res(true, format!("gRPC 服务应答正常（{host} → {ips_s}，端口 {port}）")),
+                    Err(why) => res(false, format!("{host} → {ips_s} 端口 {port} 可连接，但{why}")),
+                },
                 Ok(Ok(_)) => res(true, format!("端口可连接（{host} → {ips_s}，端口 {port}）")),
                 Ok(Err(e)) => res(false, format!("{host} 已解析到 {ips_s}，但无法连接 {port} 端口（{e}）")),
                 Err(_) => res(false, format!("{host} 已解析到 {ips_s}，但连接 {port} 端口超时：检查防火墙 / 云安全组")),
             }
         }
+    }
+}
+
+/// Send a `Report` with credentials that cannot be valid: a ServerStatus gRPC service answers
+/// `Unauthenticated` before touching the payload, anything else is not one.
+async fn grpc_handshake(url: &str) -> Result<(), String> {
+    use stat_common::server_status::{server_status_client::ServerStatusClient, StatRequest};
+    use std::time::Duration;
+    let endpoint = tonic::transport::Endpoint::from_shared(url.replacen("grpc://", "http://", 1))
+        .map_err(|e| format!("地址格式不正确（{e}）"))?
+        .connect_timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(4));
+    let channel = endpoint.connect().await.map_err(|_| "gRPC 握手失败：该端口上不是 gRPC 服务（检查是否填成了 HTTP 端口）".to_string())?;
+    let mut req = tonic::Request::new(StatRequest::default());
+    req.metadata_mut().insert("authorization", tonic::metadata::MetadataValue::from_static("probe@_@-"));
+    match ServerStatusClient::new(channel).report(req).await {
+        Err(st) if st.code() == tonic::Code::Unauthenticated => Ok(()),
+        Err(st) if st.code() == tonic::Code::Unimplemented => Err("该端口上的 gRPC 服务不是 PM监控 服务端".into()),
+        // an HTTP/1 server (e.g. the HTTP port) answers h2 with garbage: Internal / Unknown
+        Err(st) => Err(format!("该端口上不是 gRPC 服务，检查是否填成了 HTTP 端口（{:?}）", st.code())),
+        Ok(_) => Err("gRPC 服务接受了无效口令，不是本服务端".into()),
     }
 }
 
@@ -513,7 +614,8 @@ fn listen_warnings(report_url: &str) -> Vec<String> {
 }
 
 /// Commands the admin copies. `target` is `group:<gid>` or `host:<name>`.
-pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, String> {
+/// `mode` is `http` or `grpc` (the client's report protocol).
+pub fn build_commands(target: &str, addrs: &Addrs, mode: &str) -> Result<serde_json::Value, String> {
     let cfg = G_CONFIG.get().unwrap();
     let (kind, id) = target.split_once(':').ok_or("target 格式应为 group:<gid> 或 host:<name>")?;
     let base = format!("{}/i", addrs.panel_url);
@@ -529,12 +631,26 @@ pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, 
         }
         _ => return Err("target 格式应为 group:<gid> 或 host:<name>".into()),
     };
-    let url = format!("{base}?{query}");
+    let mode = if mode == "grpc" { "grpc" } else { "http" };
+    let (report_url, report_source) = report_for_mode(addrs, mode);
+    if mode == "grpc" {
+        if let Some(why) = grpc_blocked(addrs, report_url) {
+            return Ok(json!({ "mode": mode, "report_url": report_url, "report_url_source": report_source, "blocked": why, "warnings": [] }));
+        }
+    }
+    // old commands carry no mode and keep using the configured address; only add the
+    // parameter when the configured address has the other protocol
+    let mode_q = match (mode, is_grpc(&addrs.report_url)) {
+        ("grpc", false) => "&mode=grpc",
+        ("http", true) => "&mode=http",
+        _ => "",
+    };
+    let url = format!("{base}?{query}{mode_q}");
     let curl = format!("curl -fsSL \"{url}\" | bash");
     let wget = format!("wget -qO- \"{url}\" | bash");
 
     let mut warnings = vec![];
-    let lower = addrs.report_url.to_lowercase();
+    let lower = report_url.to_lowercase();
     for (name, u) in [("上报地址", &lower), ("安装入口地址", &addrs.panel_url.to_lowercase())] {
         if u.contains("://localhost") || u.contains("://127.") || u.contains("://[::1]") {
             warnings.push(format!("{name}指向本机回环地址，其他服务器无法访问，请在「对外地址」中设置域名或公网 IP"));
@@ -545,19 +661,36 @@ pub fn build_commands(target: &str, addrs: &Addrs) -> Result<serde_json::Value, 
     if addrs.panel_url_source == "config" {
         warnings.extend(panel_warnings(&addrs.panel_url));
     }
-    if addrs.report_url_source == "config" {
-        warnings.extend(listen_warnings(&addrs.report_url));
+    if report_source == "config" {
+        warnings.extend(listen_warnings(report_url));
     }
-    if addrs.report_url_source == "derived" && addrs.panel_url_source != "config" {
+    if mode == "http" && report_source == "derived" && addrs.panel_url_source != "config" {
         warnings.push("上报地址未显式配置，当前按你访问后台所用的地址推导；建议在「对外地址」中设置".into());
     }
     if packages().iter().all(|p| !p.present) {
         warnings.push(format!("服务器上没有 Client 安装包（{}），安装会在下载步骤失败", dist_dir().display()));
     }
     Ok(json!({
+        "mode": mode,
+        "report_url": report_url,
+        "report_url_source": report_source,
         "install_url": url,
         "curl": curl,
         "wget": wget,
         "warnings": warnings,
     }))
+}
+
+#[cfg(test)]
+mod grpc_addr_tests {
+    use super::*;
+    #[test]
+    fn grpc_url_derivation() {
+        assert_eq!(grpc_url_from("http://a.example.com:8080/report", 9394).as_deref(), Some("grpc://a.example.com:9394"));
+        assert_eq!(grpc_url_from("https://a.example.com/report", 9500).as_deref(), Some("grpc://a.example.com:9500"));
+        assert_eq!(grpc_url_from("http://[2001:db8::1]:8080/report", 9394).as_deref(), Some("grpc://[2001:db8::1]:9394"));
+        assert_eq!(grpc_url_from("not a url", 9394), None);
+        assert!(is_grpc(" GRPC://h:1") && is_grpc("grpcs://h:1") && !is_grpc("http://h/report"));
+        assert_eq!(listen_port("[::]:9394"), Some(9394));
+    }
 }

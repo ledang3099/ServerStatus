@@ -1,0 +1,40 @@
+服务端：stat_server v1.8.5 (b69bc11, 2026-12-16 10:08:45 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+== 1. 安装入口 http://grpc.test:8080，上报方式选 gRPC
+  上报地址 grpc://grpc.test:9394（derived）；gRPC 端口 9394
+  命令 wget -qO- "http://grpc.test:8080/i?gid=default&pass=******&alias=$(hostname)&mode=grpc" | bash
+  可达性：[('安装入口地址', True, '可访问，已确认是本服务端（grpc.test → 192.168.117.2，端口 8080）'), ('Client 上报地址', True, 'gRPC 服务应答正常（grpc.test → 192.168.117.2，端口 9394）')]
+== 2. 目标机执行 gRPC 命令
+  [32m[info][0m Client 已安装到 /opt/ServerStatus/stat_client
+  [32m[info][0m 已启用开机自启并启动 stat_client
+  [32m[info][0m 本地服务状态: active
+  [32m[info][0m 节点标识: 17a33960cf6637330fd16ad6fcba82c8
+  [32m[info][0m 服务端已接收本机上报 ✔  节点已出现在后台「节点管理」
+  [32m[info][0m 上报地址: grpc://grpc.test:9394
+  ExecStart=/opt/ServerStatus/stat_client -a 'grpc://grpc.test:9394' -p '******' -g 'default' --alias 'gi-node' --interval 1
+== 3. 同一台机器改用 HTTP 命令
+  ExecStart=/opt/ServerStatus/stat_client -a 'http://grpc.test:8080/report' -p '******' -g 'default' --alias 'gi-node' --interval 1
+== 4. 上报地址显式配置为 gRPC 时
+== 5. gRPC 地址填错端口 / grpcs
+  grpc://grpc.test:8080：grpc.test → 192.168.117.2 端口 8080 可连接，但该端口上不是 gRPC 服务，检查是否填成了 HTTP 端口（Internal）
+  grpcs：上报地址 grpcs://grpc.test:9394 使用 gRPC TLS：Client 需要逐台放置证书文件，一键安装不支持。请使用 HTTP 上报（需要加密时用反向代理提供 HTTPS），或使用明文 gRPC（grpc://）
+  直接执行 mode=grpc 脚本：rc=1 [错误] 上报地址 grpcs://grpc.test:9394 使用 gRPC TLS：Client 需要逐台放置证书文件，一键安装不支持。请使用 HTTP 上报（需要加密时用反向代理提供 HTTPS），或使用明文 gRPC（grpc:/
+  ✔ gRPC 上报地址按安装入口域名 + gRPC 监听端口推导为 grpc://grpc.test:9394
+  ✔ 命令仍从 HTTP 安装入口下载，并带 mode=grpc
+  ✔ 无警告：[]
+  ✔ 可达性检测：安装入口确认是本机，gRPC 端口完成 gRPC 握手
+  ✔ HTTP 方式（默认）命令不变：不带 mode，上报 http://grpc.test:8080/report
+  ✔ 安装成功，systemd 启动参数为 -a 'grpc://grpc.test:9394'
+  ✔ 节点 17a33960… 经 gRPC 上报在线
+  ✔ 目标机存在到服务端 9394 的已建立连接（1 条）
+  ✔ 改为 HTTP 上报：-a 'http://grpc.test:8080/report'
+  ✔ 节点身份不变，节点列表无重复
+  ✔ HTTP 上报在线
+  ✔ 安装页默认选中 gRPC（与已配置地址一致），命令与旧版相同，不加 mode 参数
+  ✔ 选 gRPC 时使用已配置地址
+  ✔ 选 HTTP 时推导 HTTP 地址，并带 mode=http
+  ✔ mode=http 的脚本写入 HTTP 上报地址
+  ✔ gRPC 地址指向 HTTP 端口时，检测指出该端口不是 gRPC 服务
+  ✔ grpcs 不生成命令，说明一键安装不支持 gRPC TLS
+  ✔ 直接执行 mode=grpc 命令时给出原因并以失败退出，不改动已安装的 Client
+  ✔ 目标机原有 HTTP 配置保持不变
+gRPC 安装命令测试 通过

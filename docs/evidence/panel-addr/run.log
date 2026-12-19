@@ -1,4 +1,4 @@
-服务端：stat_server v1.8.5 (91675ab, 2026-12-16 09:54:02 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
+服务端：stat_server v1.8.5 (b69bc11, 2026-12-16 10:08:45 UTC, rustc 1.100.1, aarch64-unknown-linux-musl)
 == 1. 安装入口填 http://probe.test（不带端口），服务端监听 8080
   保存 HTTP 200；命令地址 http://probe.test/i?gid=default&pass=******&alias=$(hostname)
   另一台机器访问：000

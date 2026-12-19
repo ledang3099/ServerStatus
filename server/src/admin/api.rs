@@ -455,15 +455,18 @@ pub async fn save_addr(_s: AdminSession, JsonBody(req): JsonBody<AddrReq>) -> Ap
 
 /// `POST /admin/api/addr/probe` — check from this server that the install entry and report
 /// addresses resolve and reach this server.
-pub async fn probe_addr(_s: AdminSession, uri: Uri, headers: HeaderMap) -> ApiResult {
+/// `?mode=http|grpc` checks the report address the install page shows for that mode.
+pub async fn probe_addr(_s: AdminSession, uri: Uri, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
     let addrs = install::resolve_addrs(&uri, &headers);
+    let mode = q.get("mode").map_or("", String::as_str);
+    let report_url = install::report_for_mode(&addrs, mode).0;
     let mut out = vec![install::probe("安装入口地址", &addrs.panel_url).await];
-    let same_origin = url::Url::parse(&addrs.report_url)
+    let same_origin = url::Url::parse(report_url)
         .ok()
         .zip(url::Url::parse(&addrs.panel_url).ok())
         .is_some_and(|(a, b)| a.origin() == b.origin());
     if !same_origin {
-        out.push(install::probe("Client 上报地址", &addrs.report_url).await);
+        out.push(install::probe("Client 上报地址", report_url).await);
     }
     ok(json!({ "results": out }))
 }
@@ -800,14 +803,24 @@ pub async fn install_info(
             .map(|g| format!("group:{}", g.gid))
             .unwrap_or_default()
     });
+    // without a choice, the protocol of the configured report address
+    let mode = match q.get("mode").map(String::as_str) {
+        Some("grpc") => "grpc",
+        Some("http") => "http",
+        _ if install::is_grpc(&addrs.report_url) => "grpc",
+        _ => "http",
+    }
+    .to_string();
     let commands = if target.is_empty() {
         Json::Null
     } else {
-        install::build_commands(&target, &addrs).map_err(|m| err(StatusCode::UNPROCESSABLE_ENTITY, "target", m))?
+        install::build_commands(&target, &addrs, &mode).map_err(|m| err(StatusCode::UNPROCESSABLE_ENTITY, "target", m))?
     };
     ok(json!({
         "addrs": addrs,
         "target": target,
+        "mode": mode,
+        "grpc_port": install::running_grpc().0,
         "commands": commands,
         "packages": install::packages(),
         "dist_dir": install::dist_dir().display().to_string(),
