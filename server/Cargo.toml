@@ -2,7 +2,7 @@
 [package]
 edition = "2021"
 name = "stat_server"
-version = "1.8.5"
+version = "1.8.6"
 
 rust-version = "1.94"
 
